@@ -1,0 +1,55 @@
+name: Build iPhone app
+
+on:
+  push:
+    branches: [main]
+    paths: ["ios/**", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Swipeclean.xcodeproj -scheme Swipeclean \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 80
+
+      - name: Package .ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Swipeclean.app Payload/
+          zip -qry Swipeclean.ipa Payload
+          ls -la Swipeclean.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Swipeclean-ipa
+          path: ios/Swipeclean.ipa
+
+      - name: Publish as "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest ios/Swipeclean.ipa \
+            --title "Swipeclean for iPhone" \
+            --notes "קובץ ההתקנה העדכני של אפליקציית Swipeclean לאייפון (לא חתום – מתקינים דרך Sideloadly או AltStore)."
