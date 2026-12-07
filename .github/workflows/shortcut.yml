@@ -13,19 +13,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Generate
-        run: python3 shortcut/build.py /tmp/Swipeclean.plist
+        run: |
+          cd shortcut
+          python3 build.py /tmp/Swipeclean.plist
+          python3 build_gallery.py "/tmp/Swipeclean Gallery.plist"
       - name: Sign (RoutineHub HubSign)
         run: |
-          jq -n --rawfile s /tmp/Swipeclean.plist '{shortcutName:"Swipeclean", shortcut:$s}' > /tmp/req.json
-          code=$(curl -sS -o Swipeclean.shortcut -w '%{http_code}' -X POST \
-            -H 'Content-Type: application/json' --data @/tmp/req.json \
-            https://hubsign.routinehub.services/sign)
-          echo "HTTP $code"; head -c 4 Swipeclean.shortcut; echo
-          [ "$code" = 200 ] && [ "$(head -c 4 Swipeclean.shortcut)" = AEA1 ]
+          for n in "Swipeclean" "Swipeclean Gallery"; do
+            jq -n --arg n "$n" --rawfile s "/tmp/$n.plist" '{shortcutName:$n, shortcut:$s}' > /tmp/req.json
+            f="${n// /-}.shortcut"
+            code=$(curl -sS -o "$f" -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+              --data @/tmp/req.json https://hubsign.routinehub.services/sign)
+            echo "$n HTTP $code"
+            [ "$code" = 200 ] && [ "$(head -c 4 "$f")" = AEA1 ]
+          done
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete shortcut --yes --cleanup-tag || true
-          gh release create shortcut Swipeclean.shortcut --title "Swipeclean shortcut" \
+          gh release create shortcut Swipeclean.shortcut Swipeclean-Gallery.shortcut --title "Swipeclean shortcut" \
             --notes "קיצור הדרך Swipeclean, חתום. פותחים את הקובץ באייפון ולוחצים 'הוסף קיצור דרך'."
