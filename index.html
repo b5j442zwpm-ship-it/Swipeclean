@@ -134,7 +134,7 @@
         <span><b>כל הגלריה</b>
         <small>עוברים על כל התמונות באייפון, מהישנה לחדשה. אפשר לעצור באמצע ולהמשיך אחר כך מאותה נקודה.</small></span>
       </button>
-      <button class="linkbtn" id="howShortcut1" style="align-self:flex-start">איך מגדירים את קיצור הדרך?</button>
+      <button class="linkbtn" id="howShortcut1" style="align-self:flex-start">התקנת קיצור הדרך (פעם אחת, לחיצה אחת)</button>
       <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden>
     </div>
 
@@ -194,7 +194,7 @@
         <div class="names" id="names"></div>
         <button class="btn ghost" id="copyNames">העתק רשימה</button>
       </div>
-      <button class="linkbtn" id="howShortcut2" style="align-self:flex-start">עוד לא הגדרת את קיצור הדרך? כך עושים את זה</button>
+      <button class="linkbtn" id="howShortcut2" style="align-self:flex-start">עוד לא התקנת את קיצור הדרך? לחץ כאן</button>
     </div>
 
     <div class="row">
@@ -239,8 +239,18 @@
   <!-- iPhone: shortcut setup -->
   <section class="screen" id="s-setup">
     <h1>הגדרת קיצור הדרך</h1>
-    <p>עושים את זה פעם אחת בלבד. דפדפן לא יכול למחוק מהגלריה בעצמו, אז האתר מעביר לקיצור הדרך את רשימת התמונות (לפי זמן הצילום המדויק, עד השנייה), וקיצור הדרך מוחק אותן.</p>
+    <p>עושים את זה פעם אחת בלבד, בלחיצה אחת. דפדפן לא יכול למחוק מהגלריה בעצמו, אז האתר מעביר לקיצור הדרך את רשימת התמונות, וקיצור הדרך מוחק אותן.</p>
     <div class="card">
+      <a class="btn" target="_blank" rel="noopener" href="https://github.com/b5j442zwpm-ship-it/Swipeclean/releases/download/shortcut/Swipeclean.shortcut" style="text-decoration:none">התקן את קיצור הדרך</a>
+      <ol class="steps">
+        <li>לחץ על הכפתור. אם Safari שואל, בחר <b>הורד</b>, ואז פתח את הקובץ מהחץ הכחול למעלה (הורדות).</li>
+        <li>באפליקציית קיצורים לחץ <b>הוסף קיצור דרך</b>.</li>
+        <li>אם כבר בנית בעבר קיצור דרך בשם Swipeclean, מחק אותו קודם, כדי שהשם יהיה בדיוק <b dir="ltr">Swipeclean</b>.</li>
+        <li>בפעם הראשונה שהוא ירוץ, האייפון ישאל אם לאפשר גישה לתמונות. לחץ <b>אפשר</b>.</li>
+      </ol>
+    </div>
+    <details class="muted"><summary>הקובץ לא נפתח? בנייה ידנית</summary>
+    <div class="card" style="margin-top:10px">
       <ol class="steps">
         <li>פתח את אפליקציית <b>קיצורים</b> (Shortcuts), לחץ <b>+</b> וקרא לקיצור הדרך בדיוק <b dir="ltr">Swipeclean</b>.</li>
         <li>הוסף את הפעולה <b>Get Dictionary from Input</b> (קבל מילון מהקלט). למעלה יופיע "Receive <i>Any</i> input from <i>Nowhere</i>". ליד <b>If there's no input</b> בחר <b>Get Clipboard</b>.</li>
@@ -256,6 +266,7 @@
       </ol>
       <div class="note"><b>בדיקה ראשונה:</b> צלם 2-3 צילומי מסך, סמן אותם למחיקה באתר, ובדוק שרק הם נמחקו. האייפון תמיד ישאל "בטוח?" לפני המחיקה ויראה כמה תמונות יימחקו, אז אם המספר לא נכון אפשר לבטל.</div>
     </div>
+    </details>
     <button class="btn ghost" id="setupBack">חזרה</button>
   </section>
 
