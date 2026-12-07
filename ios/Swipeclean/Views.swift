@@ -6,7 +6,7 @@ import Photos
 struct RootView: View {
     @EnvironmentObject var store: PhotoStore
     @State private var screen: Screen = .start
-    enum Screen { case start, swipe, review }
+    enum Screen { case start, swipe, review, months }
 
     var body: some View {
         ZStack {
@@ -17,6 +17,7 @@ struct RootView: View {
                 case .start: StartView(go: { screen = $0 })
                 case .swipe: SwipeView(go: { screen = $0 })
                 case .review: ReviewView(go: { screen = $0 })
+                case .months: MonthsView(go: { screen = $0 })
                 }
             case .limited:
                 LimitedView()
@@ -149,7 +150,8 @@ struct StartView: View {
                 Text(msg).foregroundStyle(Theme.green).font(.subheadline)
             }
             Spacer()
-            BigButton(title: "בוא נתחיל להחליק") { store.loadLibrary(); go(.swipe) }
+            BigButton(title: "לפי שנים וחודשים") { store.scanMonths(); go(.months) }
+            GhostButton(title: "כל הגלריה ברצף") { store.loadLibrary(); go(.swipe) }
             if store.deleteCount > 0 {
                 GhostButton(title: "לסיכום ולמחיקה") { go(.review) }
             }
@@ -170,6 +172,13 @@ struct SwipeView: View {
 
     var body: some View {
         VStack(spacing: 14) {
+            if let m = store.currentMonth {
+                HStack {
+                    Button { store.scanMonths(); go(.months) } label: { Label("חודשים", systemImage: "chevron.right") }
+                    Spacer()
+                    Text("\(m.title) \(String(m.year))").font(.headline)
+                }
+            }
             HStack {
                 Text(store.queue.isEmpty ? "" : "\(min(store.index + 1, store.queue.count)) מתוך \(store.queue.count)")
                 Spacer()
@@ -392,7 +401,7 @@ struct ReviewView: View {
                     for id in unmarked { store.decisions[id] = .keep }
                     await store.deleteMarked(toDelete)
                     deleting = false
-                    go(.start)
+                    if store.currentMonth != nil { store.scanMonths(); go(.months) } else { go(.start) }
                 }
             }
             .disabled(toDelete.isEmpty || deleting)
@@ -415,5 +424,75 @@ struct ReviewView: View {
         }
         .frame(maxWidth: .infinity).padding(12)
         .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+// MARK: - Years & months
+
+struct MonthsView: View {
+    @EnvironmentObject var store: PhotoStore
+    let go: (RootView.Screen) -> Void
+    @State private var openYear: Int?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button { go(.start) } label: { Label("בית", systemImage: "chevron.right") }
+                Spacer()
+                if store.deleteCount > 0 {
+                    Button("🗑 \(store.deleteCount) – למחיקה") { go(.review) }.foregroundStyle(Theme.red)
+                }
+            }
+            Text("בחר שנה וחודש").font(.system(size: 28, weight: .heavy))
+            ScrollView {
+                VStack(spacing: 10) {
+                    ForEach(store.years, id: \.self) { y in
+                        yearCard(y)
+                    }
+                }
+            }
+        }
+        .padding(18)
+        .onAppear { if openYear == nil { openYear = store.years.first } }
+    }
+
+    private func yearCard(_ y: Int) -> some View {
+        let ms = store.months.filter { $0.key.year == y }.sorted { $0.key > $1.key }
+        let total = ms.reduce(0) { $0 + $1.value.total }
+        let pending = ms.reduce(0) { $0 + $1.value.pending }
+        return VStack(spacing: 0) {
+            Button {
+                withAnimation { openYear = openYear == y ? nil : y }
+            } label: {
+                HStack {
+                    Text(String(y)).font(.title2.bold()).foregroundStyle(.white)
+                    Spacer()
+                    Text(pending == 0 ? "✓ הכל מוין" : "\(pending) מתוך \(total) לא מוינו")
+                        .font(.subheadline).foregroundStyle(pending == 0 ? Theme.green : Theme.muted)
+                    Image(systemName: openYear == y ? "chevron.up" : "chevron.down").foregroundStyle(Theme.muted)
+                }.padding(16)
+            }
+            if openYear == y {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
+                    ForEach(ms, id: \.key) { pair in
+                        let k = pair.key, info = pair.value
+                        Button {
+                            store.loadMonth(k); go(.swipe)
+                        } label: {
+                            VStack(spacing: 4) {
+                                Text(k.title).font(.headline).foregroundStyle(.white)
+                                Text(info.pending == 0 ? "✓" : "\(info.pending) / \(info.total)")
+                                    .font(.caption).foregroundStyle(info.pending == 0 ? Theme.green : Theme.muted)
+                            }
+                            .frame(maxWidth: .infinity).padding(.vertical, 14)
+                            .background(Theme.panel2).clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+                        .disabled(info.pending == 0)
+                    }
+                }
+                .padding([.horizontal, .bottom], 12)
+            }
+        }
+        .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
     }
 }

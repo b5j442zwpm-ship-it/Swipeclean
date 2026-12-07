@@ -64,8 +64,69 @@ final class PhotoStore: ObservableObject {
         auth = status
     }
 
+    struct MonthKey: Hashable, Comparable {
+        let year: Int, month: Int
+        static func < (a: MonthKey, b: MonthKey) -> Bool { (a.year, a.month) < (b.year, b.month) }
+        var title: String {
+            let names = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"]
+            return names[month - 1]
+        }
+    }
+    struct MonthInfo { var total = 0; var pending = 0 }
+    @Published var months: [MonthKey: MonthInfo] = [:]
+    @Published var currentMonth: MonthKey?
+
+    private func fetchAll() -> PHFetchResult<PHAsset> {
+        let opts = PHFetchOptions()
+        opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        if !includeVideos {
+            opts.predicate = NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)
+        }
+        return PHAsset.fetchAssets(with: opts)
+    }
+
+    /// Counts photos per year/month (and how many are still unsorted).
+    func scanMonths() {
+        let cal = Calendar.current
+        var m: [MonthKey: MonthInfo] = [:]
+        let decided = decisions
+        fetchAll().enumerateObjects { a, _, _ in
+            guard let d = a.creationDate else { return }
+            let c = cal.dateComponents([.year, .month], from: d)
+            let k = MonthKey(year: c.year ?? 0, month: c.month ?? 1)
+            m[k, default: MonthInfo()].total += 1
+            if decided[a.localIdentifier] == nil { m[k, default: MonthInfo()].pending += 1 }
+        }
+        months = m
+    }
+
+    var years: [Int] { Array(Set(months.keys.map(\.year))).sorted(by: >) }
+
+    /// Swipe queue for one month, only photos not decided yet.
+    func loadMonth(_ k: MonthKey) {
+        let cal = Calendar.current
+        guard let start = cal.date(from: DateComponents(year: k.year, month: k.month, day: 1)),
+              let end = cal.date(byAdding: .month, value: 1, to: start) else { return }
+        let opts = PHFetchOptions()
+        opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: order != .newest)]
+        var preds = [NSPredicate(format: "creationDate >= %@ AND creationDate < %@", start as NSDate, end as NSDate)]
+        if !includeVideos { preds.append(NSPredicate(format: "mediaType == %d", PHAssetMediaType.image.rawValue)) }
+        opts.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: preds)
+        var pending: [PHAsset] = []
+        let decided = decisions
+        PHAsset.fetchAssets(with: opts).enumerateObjects { a, _, _ in
+            if decided[a.localIdentifier] == nil { pending.append(a) }
+        }
+        if order == .random { pending.shuffle() }
+        currentMonth = k
+        queue = pending
+        index = 0
+        history = []
+    }
+
     /// Builds the swipe queue from the whole library, skipping photos already decided earlier.
     func loadLibrary() {
+        currentMonth = nil
         let opts = PHFetchOptions()
         opts.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: order != .newest)]
         if !includeVideos {
