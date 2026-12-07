@@ -8,7 +8,12 @@ permissions:
   contents: write
 jobs:
   sign:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-15-intel, macos-13]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - run: sw_vers; which shortcuts; shortcuts help sign || true
@@ -21,4 +26,4 @@ jobs:
             ls -la shortcut/
           done
       - uses: actions/upload-artifact@v4
-        with: { name: signed, path: "shortcut/*.signed.shortcut", if-no-files-found: warn }
+        with: { name: signed-${{ matrix.os }}, path: "shortcut/*.signed.shortcut", if-no-files-found: warn }
