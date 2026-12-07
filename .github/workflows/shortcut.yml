@@ -1,0 +1,24 @@
+name: Sign shortcut
+on:
+  push:
+    branches: [main]
+    paths: ["shortcut/**", ".github/workflows/shortcut.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sign:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers; which shortcuts; shortcuts help sign || true
+      - name: Sign
+        run: |
+          for f in shortcut/*.plist; do
+            n=$(basename "$f" .plist)
+            plutil -convert binary1 -o "/tmp/$n.shortcut" "$f"
+            shortcuts sign --mode anyone --input "/tmp/$n.shortcut" --output "shortcut/$n.signed.shortcut" -v 2>&1 || echo "SIGN FAILED $n"
+            ls -la shortcut/
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: signed, path: "shortcut/*.signed.shortcut", if-no-files-found: warn }
