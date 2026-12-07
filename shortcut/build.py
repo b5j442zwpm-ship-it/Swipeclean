@@ -50,7 +50,12 @@ actions.append(action("detect.dictionary", UUID=dict_u, WFInput=att({"Type": "Ex
 for key, name in (("from", "From"), ("to", "To"), ("times", "Times")):
     u = uid()
     actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
-    actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(u, "Dictionary Value"))))
+    src = out(u, "Dictionary Value")
+    if name != "Times":
+        d = uid()
+        actions.append(action("detect.date", UUID=d, WFInput=att(src)))
+        src = out(d, "Dates")
+    actions.append(action("setvariable", WFVariableName=name, WFInput=att(src)))
 
 find_u = uid()
 actions.append(action(
@@ -92,6 +97,15 @@ actions.append(action("conditional", UUID=uid(), GroupingIdentifier=if_g, WFCont
 
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=2))
 
+c1 = uid(); c2 = uid()
+actions.append(action("count", UUID=c1, WFCountType="Items", Input=att(out(find_u, "Photos"))))
+actions.append(action("count", UUID=c2, WFCountType="Items", Input=att(var("ToDelete"))))
+actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCancelButtonShown=True,
+    WFAlertActionMessage={"Value": {"string": "נמצאו \ufffc תמונות בטווח \ufffc עד \ufffc.\nמתוכן \ufffc תואמות למה שסימנת ויימחקו.",
+        "attachmentsByRange": dict(zip(
+            ["{%d, 1}" % i for i, ch in enumerate("נמצאו \ufffc תמונות בטווח \ufffc עד \ufffc.\nמתוכן \ufffc תואמות למה שסימנת ויימחקו.") if ch == "\ufffc"],
+            [out(c1, "Count"), var("From"), var("To"), out(c2, "Count")]))},
+        "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("deletephotos", photos=att(var("ToDelete"))))
 
 shortcut = {
