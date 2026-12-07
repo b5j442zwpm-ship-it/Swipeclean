@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-14, macos-15-intel]
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -22,7 +22,7 @@ jobs:
           for f in shortcut/*.plist; do
             n=$(basename "$f" .plist)
             plutil -convert binary1 -o "/tmp/$n.shortcut" "$f"
-            shortcuts sign --mode anyone --input "/tmp/$n.shortcut" --output "shortcut/$n.signed.shortcut" -v 2>&1 || echo "SIGN FAILED $n"
+            shortcuts sign --mode anyone --input "/tmp/$n.shortcut" --output "shortcut/$n.signed.shortcut" 2>&1 || echo "SIGN FAILED $n"
             ls -la shortcut/
           done
       - uses: actions/upload-artifact@v4
