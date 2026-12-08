@@ -93,6 +93,10 @@
   @keyframes spin{to{transform:rotate(360deg)}}
   .center{text-align:center}
   .muted{color:var(--muted);font-size:14px}
+  .field{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:12px;font:inherit;font-size:16px}
+  .banner{background:#2a2410;border:1px solid #6b5a1c;color:#ffe08a;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.55;display:flex;flex-direction:column;gap:10px}
+  .banner a{color:#06210f}
+  .ok{color:var(--green);font-weight:700}
   .note{font-size:13px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;line-height:1.55}
   .note b{color:var(--text)}
   ol.steps{margin:0;padding-inline-start:20px;color:var(--muted);line-height:1.75;font-size:14px;display:flex;flex-direction:column;gap:8px}
@@ -113,6 +117,11 @@
 
   <!-- 1. Pick source -->
   <section class="screen active" id="s-start">
+    <div class="banner" id="safariBanner" style="display:none">
+      <div><b>פתח את האתר בספארי.</b> בתוך אפליקציות אחרות (כמו Claude) האייפון נותן לבחור רק כמה תמונות בודדות, ולא מצליח להפעיל את קיצור הדרך. בספארי אפשר לבחור את כל הגלריה.</div>
+      <a class="btn" id="safariLink" target="_blank" rel="noopener" href="https://b5j442zwpm-ship-it.github.io/Swipeclean/" style="text-decoration:none">פתח בספארי</a>
+      <small>אם זה נפתח שוב בתוך האפליקציה: לחץ על <b>⋯</b> או על סמל השיתוף ובחר <b>פתח בספארי</b>, או העתק לספארי: <span dir="ltr">b5j442zwpm-ship-it.github.io/Swipeclean</span></small>
+    </div>
     <div class="big" style="margin-top:8px">🧹</div>
     <h1 class="center">מנקים את הגלריה בהחלקה</h1>
     <p class="center">מחליקים ימינה על מה שנשאר ושמאלה על מה שנמחק. בסוף רואים את כל מה שסימנת, מתקנים אם צריך, ומוחקים בבת אחת.</p>
@@ -165,6 +174,7 @@
       <button class="round keep" id="keepBtn" title="לשמור (חץ ימינה)">♥</button>
     </div>
     <div class="row">
+      <button class="btn ghost" id="addMore1">➕ עוד תמונות</button>
       <button class="btn ghost" id="finishEarly">סיימתי – לסיכום</button>
     </div>
     <div class="hint">ימינה = נשאר · שמאלה = נמחק · במחשב: חצים ו־Backspace</div>
@@ -199,6 +209,7 @@
 
     <div class="row">
       <button class="btn ghost" id="backToSwipe">חזרה להחלקה</button>
+      <button class="btn ghost" id="addMore2">➕ עוד תמונות</button>
       <button class="btn ghost" id="restart">התחל מחדש</button>
     </div>
   </section>
@@ -214,6 +225,7 @@
         <li>השאר את האצבע בקצה העליון: המסך יגלול לבד ויסמן את כל התמונות בדרך, עד ההתחלה של הגלריה.</li>
         <li>לחץ <b>הוסף</b> (Add). עם אלפי תמונות, האייפון יכול להכין אותן כמה דקות.</li>
       </ol>
+      <div class="note"><b>הצלחת לסמן רק כמה תמונות?</b> כנראה האתר פתוח בתוך אפליקציה אחרת ולא בספארי. פתח אותו בספארי. ובכל מקרה, אפשר להוסיף עוד תמונות בכל שלב עם הכפתור <b>➕ עוד תמונות</b>.</div>
       <div class="note"><b>טיפ:</b> בגלריה גדולה מאוד (יותר מ-2,000 תמונות) עדיף לעבוד בסבבים של כ-1,000. האתר זוכר מה כבר מיינת, ותמונות שכבר עברת עליהן לא יחזרו.</div>
     </div>
     <button class="btn" id="allOpen">פתח את הגלריה</button>
@@ -241,14 +253,29 @@
     <h1>הגדרת קיצור הדרך</h1>
     <p>עושים את זה פעם אחת בלבד, בלחיצה אחת. דפדפן לא יכול למחוק מהגלריה בעצמו, אז האתר מעביר לקיצור הדרך את רשימת התמונות, וקיצור הדרך מוחק אותן.</p>
     <div class="card">
-      <a class="btn" target="_blank" rel="noopener" href="https://github.com/b5j442zwpm-ship-it/Swipeclean/releases/download/shortcut/Swipeclean.shortcut" style="text-decoration:none">התקן את קיצור הדרך</a>
+      <h2>שלב 1: התקנה</h2>
+      <a class="btn" id="installLink" href="Swipeclean.shortcut" download="Swipeclean.shortcut" style="text-decoration:none">⬇️ הורד את קיצור הדרך</a>
       <ol class="steps">
-        <li>לחץ על הכפתור. אם Safari שואל, בחר <b>הורד</b>, ואז פתח את הקובץ מהחץ הכחול למעלה (הורדות).</li>
-        <li>באפליקציית קיצורים לחץ <b>הוסף קיצור דרך</b>.</li>
-        <li>אם כבר בנית בעבר קיצור דרך בשם Swipeclean, מחק אותו קודם, כדי שהשם יהיה בדיוק <b dir="ltr">Swipeclean</b>.</li>
-        <li>בפעם הראשונה שהוא ירוץ, האייפון ישאל אם לאפשר גישה לתמונות. לחץ <b>אפשר</b>.</li>
+        <li>לחץ על הכפתור. Safari ישאל אם להוריד את <b dir="ltr">Swipeclean.shortcut</b>: לחץ <b>הורד</b>.</li>
+        <li>לחץ על <b>החץ הכחול</b> (⬇️) ליד שורת הכתובת, ואז על <b dir="ltr">Swipeclean</b> ברשימת ההורדות. (או: אפליקציית <b>קבצים</b> ← <b>הורדות</b> ← Swipeclean.)</li>
+        <li>אפליקציית קיצורים תיפתח: לחץ <b>הוסף קיצור דרך</b> (Add Shortcut).</li>
       </ol>
+      <div class="note">השם חייב להיות בדיוק <b dir="ltr">Swipeclean</b>. אם בקיצורים הוא נקרא אחרת (למשל <span dir="ltr">Swipeclean 2</span> או <span dir="ltr">Swipeclean-1</span>): מחק את הישנים, ואז לחיצה ארוכה על החדש ← <b>שינוי שם</b> ← <b dir="ltr">Swipeclean</b>. אפשר גם פשוט לכתוב למטה את השם שמופיע אצלך.</div>
     </div>
+    <div class="card">
+      <h2>שלב 2: בדיקה</h2>
+      <p class="muted">לחיצה אחת מפעילה את קיצור הדרך בלי למחוק כלום. אם הכול תקין תופיע הודעה "קיצור הדרך מותקן ועובד", ותחזור לכאן.</p>
+      <div class="muted">שם קיצור הדרך אצלך:</div>
+      <input class="field" id="scName" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn" id="pingBtn">בדוק שקיצור הדרך עובד</button>
+      <div id="pingStatus"></div>
+    </div>
+    <details class="muted"><summary>בונוס: קיצור דרך שעובר על הגלריה לפי שנה וחודש (בלי לבחור תמונות)</summary>
+      <div class="card" style="margin-top:10px">
+        <a class="btn ghost" id="galleryLink" href="Swipeclean-Gallery.shortcut" download="Swipeclean-Gallery.shortcut" style="text-decoration:none">⬇️ הורד את Swipeclean Gallery</a>
+        <p class="muted">מריצים אותו מאפליקציית קיצורים: בוחרים שנה, חודש, ועל כל תמונה בוחרים להשאיר או למחוק. בסוף הוא מוחק את מה שסימנת.</p>
+      </div>
+    </details>
     <details class="muted"><summary>הקובץ לא נפתח? בנייה ידנית</summary>
     <div class="card" style="margin-top:10px">
       <ol class="steps">
@@ -268,6 +295,17 @@
     </div>
     </details>
     <button class="btn ghost" id="setupBack">חזרה</button>
+  </section>
+
+  <!-- shortcut failed -->
+  <section class="screen" id="s-fix">
+    <div class="big">⚠️</div>
+    <h1 class="center" id="fixTitle">קיצור הדרך לא נמצא</h1>
+    <p class="center" id="fixSub"></p>
+    <div class="note" id="fixErr" dir="auto"></div>
+    <button class="btn" id="fixInstall">להתקנה ולבדיקה של קיצור הדרך</button>
+    <button class="btn ghost" id="fixRetry">נסה שוב</button>
+    <button class="btn ghost" id="fixHome">לדף הראשי</button>
   </section>
 
   <!-- 4. Done -->
@@ -377,11 +415,17 @@
   };
 
   // ---------- source: file picker ----------
-  $('pickFiles').onclick = () => $('fileInput').click();
+  let appendMode = false;
+  const pick = (append) => { appendMode = append; $('fileInput').click(); };
+  $('pickFiles').onclick = () => pick(false);
   $('pickAll').onclick = () => show('s-all');
-  $('allOpen').onclick = () => { $('fileInput').click(); };
+  $('allOpen').onclick = () => pick(false);
   $('allBack').onclick = () => show('s-start');
+  $('addMore1').onclick = () => pick(true);
+  $('addMore2').onclick = () => pick(true);
   $('fileInput').onchange = async () => {
+    const append = appendMode && mode === 'files' && S;
+    const backTo = append ? (document.querySelector('.screen.active')?.id || 's-swipe') : 's-start';
     const out = [];
     for (const f of $('fileInput').files) {
       const kind = isMedia(f.name, f.type);
@@ -399,10 +443,30 @@
       }
     };
     await Promise.all(Array.from({ length: 6 }, worker));
+    if (append) { appendItems(out, backTo); return; }
     mode = 'files';
     $('hdr').textContent = '';
     begin(out);
   };
+
+  // add photos to the current session (keeps everything already decided)
+  function appendItems(list, backTo) {
+    const have = new Set(items.map(it => it.key));
+    list.forEach(it => it.key = it.path + '|' + it.size + '|' + it.date);
+    const fresh = list.filter(it => !have.has(it.key) && have.add(it.key));
+    const done = fresh.filter(it => remembered[it.key]);
+    const todo = fresh.filter(it => !remembered[it.key]);
+    if (order === 'old') todo.sort((a, b) => a.date - b.date);
+    else if (order === 'new') todo.sort((a, b) => b.date - a.date);
+    else if (order === 'big') todo.sort((a, b) => b.size - a.size);
+    done.forEach(it => S.dec[it.key] = remembered[it.key]);
+    items.splice(S.idx, 0, ...done);
+    S.idx += done.length;
+    items.push(...todo);
+    if (backTo === 's-review') showReview(); else { show('s-swipe'); renderDeck(); }
+    showErr(`נוספו ${fresh.length} תמונות (סה"כ ${items.length}).`);
+    setTimeout(hideErr, 3000);
+  }
 
   // ---------- capture time (EXIF), formatted exactly like the iPhone shortcut does ----------
   const pad = (n) => String(n).padStart(2, '0');
@@ -661,7 +725,24 @@
   };
 
   // ---------- iPhone deletion via Shortcuts ----------
-  const SHORTCUT = 'Swipeclean';
+  const NAME_KEY = 'swc_shortcut_name', PEND_KEY = 'swc_pending';
+  const scName = () => (store.get(NAME_KEY) || 'Swipeclean').trim() || 'Swipeclean';
+  $('scName').value = scName();
+  $('scName').onchange = () => { store.set(NAME_KEY, $('scName').value.trim() || 'Swipeclean'); $('scName').value = scName(); };
+
+  // standalone in Safari (GitHub Pages etc.): Shortcuts can call us back. Inside an iframe/app: plain run.
+  const embedded = (() => { try { return window.top !== window; } catch { return true; } })();
+  const inAppBrowser = /\b(FBAN|FBAV|Instagram|Line\/|GSA\/|Claude)/i.test(navigator.userAgent);
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const canCallback = !embedded && /^https?:$/.test(location.protocol);
+  if (embedded || inAppBrowser) $('safariBanner').style.display = 'flex';
+  const PAGES = 'https://b5j442zwpm-ship-it.github.io/Swipeclean/';
+  if (!/github\.io$/.test(location.hostname)) {
+    $('installLink').href = PAGES + 'Swipeclean.shortcut';
+    $('galleryLink').href = PAGES + 'Swipeclean-Gallery.shortcut';
+    $('installLink').target = $('galleryLink').target = '_blank';
+  }
+
   function phonePlan() {
     const del = items.filter(it => S.dec[it.key] === 'd');
     const keptTimes = new Set(items.filter(it => S.dec[it.key] !== 'd' && it.taken).map(it => it.taken));
@@ -670,15 +751,24 @@
     return { list, manual };
   }
   let lastPayload = '', lastSent = [];
-  const shortcutUrl = () => 'shortcuts://run-shortcut?name=' + encodeURIComponent(SHORTCUT) +
-    (lastPayload.length < 30000 ? '&input=text&text=' + encodeURIComponent(lastPayload) : '');
-  async function copyPayload() {
-    try { await navigator.clipboard.writeText(lastPayload); return; } catch {}
-    try { const t = $('payloadBox'); t.value = lastPayload; t.select(); document.execCommand('copy'); } catch {}
+  function shortcutUrl(payload) {
+    const back = location.origin + location.pathname;
+    const q = 'name=' + encodeURIComponent(scName()) +
+      (payload.length < 30000 ? '&input=text&text=' + encodeURIComponent(payload) : '');
+    if (!canCallback) return 'shortcuts://run-shortcut?' + q;
+    return 'shortcuts://x-callback-url/run-shortcut?' + q +
+      '&x-success=' + encodeURIComponent(back + '?sc=ok') +
+      '&x-cancel=' + encodeURIComponent(back + '?sc=cancel') +
+      '&x-error=' + encodeURIComponent(back + '?sc=err');
   }
-  function openShortcut() {
-    const url = 'shortcuts://run-shortcut?name=' + encodeURIComponent(SHORTCUT) +
-      (lastPayload.length < 30000 ? '&input=text&text=' + encodeURIComponent(lastPayload) : '');
+  async function copyText(t) {
+    try { await navigator.clipboard.writeText(t); return; } catch {}
+    try { const ta = $('payloadBox'); ta.value = t; ta.select(); document.execCommand('copy'); } catch {}
+  }
+  function launch(payload, pending) {
+    store.set(PEND_KEY, Object.assign({ payload, t: Date.now() }, pending));
+    const url = shortcutUrl(payload);
+    $('sentAgain').href = url;
     try { window.top.location.href = url; } catch { location.href = url; }
   }
   $('phoneDelBtn').onclick = async () => {
@@ -695,27 +785,83 @@
     });
     lastSent = list;
     $('payloadBox').value = lastPayload;
-    await copyPayload();
-    $('sentAgain').href = shortcutUrl();
-    $('sentSub').textContent = `שלחתי ${list.length} תמונות לקיצור הדרך Swipeclean. האייפון ישאל אם למחוק אותן. אשר, ואז חזור לכאן.`;
+    await copyText(lastPayload);
+    $('sentSub').textContent = `שלחתי ${list.length} תמונות לקיצור הדרך ${scName()}. האייפון יראה כמה תמונות נמצאו וישאל אם למחוק. אשר, ואז חזור לכאן.`;
     show('s-sent');
-    openShortcut();
+    launch(lastPayload, { kind: 'delete', keys: list.map(it => it.key), count: list.length, bytes: list.reduce((n, it) => n + it.size, 0) });
   };
-  $('sentAgain').onclick = () => { copyPayload(); };
+  $('sentAgain').onclick = () => { copyText(lastPayload); };
   $('sentBack').onclick = showReview;
-  $('sentDone').onclick = () => {
-    lastSent.forEach(it => delete remembered[it.key]);
+  function finishDeleted(keys, count, bytes) {
+    keys.forEach(k => delete remembered[k]);
     store.set(DEC_KEY, remembered);
-    $('doneTitle').textContent = `${lastSent.length} תמונות נמחקו מהאייפון`;
-    $('doneSub').textContent = `פינית בערך ${fmtSize(lastSent.reduce((s, it) => s + it.size, 0))}. כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
-    releaseExcept(new Set());
+    store.set(PEND_KEY, null);
+    $('doneTitle').textContent = `${count} תמונות נמחקו מהאייפון`;
+    $('doneSub').textContent = `פינית בערך ${fmtSize(bytes)}. כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
+    if (S) releaseExcept(new Set());
     show('s-done');
+  }
+  $('sentDone').onclick = () => finishDeleted(lastSent.map(it => it.key), lastSent.length, lastSent.reduce((s, it) => s + it.size, 0));
+
+  // installation test
+  $('pingBtn').onclick = () => {
+    $('scName').onchange();
+    $('pingStatus').innerHTML = '<p class="muted">פותח את אפליקציית קיצורים…</p>';
+    launch('{"ping":"1"}', { kind: 'ping' });
   };
+
   let setupFrom = 's-start';
   const openSetup = (from) => { setupFrom = from; show('s-setup'); };
   $('howShortcut1').onclick = () => openSetup('s-start');
   $('howShortcut2').onclick = () => openSetup('s-review');
-  $('setupBack').onclick = () => setupFrom === 's-review' ? showReview() : show('s-start');
+  $('setupBack').onclick = () => setupFrom === 's-review' && S ? showReview() : show('s-start');
+
+  // failure screen
+  function showFix(err, cancelled) {
+    const pend = store.get(PEND_KEY) || {};
+    const notFound = !cancelled && /find|exist|not found|לא נמצא|לא קיים|מצא/i.test(err || '');
+    $('fixTitle').textContent = cancelled ? 'המחיקה בוטלה' : notFound ? `קיצור הדרך "${scName()}" לא נמצא באייפון` : 'קיצור הדרך נכשל';
+    $('fixSub').textContent = cancelled
+      ? 'לא נמחק כלום. ההחלטות שלך שמורות, אפשר לנסות שוב.'
+      : notFound
+        ? 'צריך להתקין אותו פעם אחת (או לתקן את השם שלו), ואז ללחוץ "נסה שוב". ההחלטות שלך שמורות.'
+        : 'הנה ההודעה מהאייפון. ההחלטות שלך שמורות.';
+    $('fixErr').style.display = err ? '' : 'none';
+    $('fixErr').textContent = err || '';
+    $('fixRetry').style.display = pend.payload && pend.kind === 'delete' ? '' : 'none';
+    show('s-fix');
+  }
+  $('fixInstall').onclick = () => openSetup('s-start');
+  $('fixHome').onclick = () => show('s-start');
+  $('fixRetry').onclick = () => {
+    const pend = store.get(PEND_KEY);
+    if (!pend || !pend.payload) return show('s-start');
+    copyText(pend.payload);
+    launch(pend.payload, pend);
+  };
+
+  // coming back from Shortcuts (x-callback)
+  (() => {
+    const qs = new URLSearchParams(location.search);
+    const sc = qs.get('sc');
+    if (!sc) return;
+    history.replaceState(null, '', location.pathname);
+    const pend = store.get(PEND_KEY) || {};
+    if (sc === 'ok') {
+      if (pend.kind === 'ping') {
+        store.set(PEND_KEY, null);
+        openSetup('s-start');
+        $('pingStatus').innerHTML = '<p class="ok">✓ קיצור הדרך מותקן ועובד. אפשר להתחיל לנקות!</p>';
+      } else if (pend.kind === 'delete') {
+        finishDeleted(pend.keys || [], pend.count || 0, pend.bytes || 0);
+      }
+    } else if (sc === 'cancel') {
+      showFix('', true);
+    } else {
+      showFix(qs.get('errorMessage') || 'Could not run the shortcut', false);
+      if (pend.kind === 'ping') { openSetup('s-start'); $('pingStatus').innerHTML = `<p style="color:var(--red)">✗ קיצור הדרך "${esc(scName())}" לא רץ: ${esc(qs.get('errorMessage') || '')}. התקן אותו בשלב 1, ובדוק שהשם זהה.</p>`; }
+    }
+  })();
 
   $('copyNames').onclick = async () => {
     try { await navigator.clipboard.writeText($('names').textContent); $('copyNames').textContent = 'הועתק ✓'; }

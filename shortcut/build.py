@@ -47,6 +47,16 @@ actions = []
 dict_u = uid()
 actions.append(action("detect.dictionary", UUID=dict_u, WFInput=att({"Type": "ExtensionInput"})))
 
+# {"ping": "1"} = installation test from the web app: just confirm and stop.
+ping_u = uid()
+actions.append(action("getvalueforkey", UUID=ping_u, WFDictionaryKey="ping", WFInput=att(out(dict_u, "Dictionary"))))
+ping_g = uid()
+actions.append(action("conditional", GroupingIdentifier=ping_g, WFControlFlowMode=0, WFCondition=100,
+                      WFInput={"Type": "Variable", "Variable": att(out(ping_u, "Dictionary Value"))}))
+actions.append(action("alert", WFAlertActionTitle="Swipeclean ✓", WFAlertActionCancelButtonShown=False,
+                      WFAlertActionMessage="קיצור הדרך מותקן ועובד. אפשר לחזור לאתר."))
+actions.append(action("conditional", GroupingIdentifier=ping_g, WFControlFlowMode=1))
+
 for key, name in (("from", "From"), ("to", "To"), ("times", "Times")):
     u = uid()
     actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
@@ -107,6 +117,7 @@ actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCan
             [out(c1, "Count"), var("From"), var("To"), out(c2, "Count")]))},
         "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("deletephotos", photos=att(var("ToDelete"))))
+actions.append(action("conditional", UUID=uid(), GroupingIdentifier=ping_g, WFControlFlowMode=2))
 
 shortcut = {
     "WFWorkflowClientVersion": "2605.0.5",

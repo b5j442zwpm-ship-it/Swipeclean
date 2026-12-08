@@ -34,3 +34,11 @@ jobs:
           gh release delete shortcut --yes --cleanup-tag || true
           gh release create shortcut Swipeclean.shortcut Swipeclean-Gallery.shortcut --title "Swipeclean shortcut" \
             --notes "קיצור הדרך Swipeclean, חתום. פותחים את הקובץ באייפון ולוחצים 'הוסף קיצור דרך'."
+      - name: Serve from the site (GitHub Pages)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git pull --ff-only origin main || true
+          git add -f Swipeclean.shortcut Swipeclean-Gallery.shortcut
+          git commit -m "Update signed shortcuts for the site" || exit 0
+          git push origin HEAD:main
