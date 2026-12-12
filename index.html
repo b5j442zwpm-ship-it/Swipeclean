@@ -232,6 +232,20 @@
     <button class="btn ghost" id="allBack">חזרה</button>
   </section>
 
+  <!-- iPhone: photos came back from the shortcut -->
+  <section class="screen" id="s-load">
+    <div style="flex:1"></div>
+    <div class="big">🖼</div>
+    <h1 class="center">התמונות מוכנות</h1>
+    <p class="center">לחץ על הכפתור. אם Safari מציג בועה "הדבק" (Paste), לחץ עליה.</p>
+    <button class="btn" id="loadBtn">טען את התמונות ומתחילים להחליק</button>
+    <details class="muted"><summary>לא נטען? הדבק ידנית</summary>
+      <textarea id="loadBox" dir="ltr" placeholder="לחיצה ארוכה ← הדבק" style="width:100%;height:90px;margin-top:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;font-size:11px"></textarea>
+    </details>
+    <button class="btn ghost" id="loadAgain">לבחור תמונות מחדש</button>
+    <div style="flex:1"></div>
+  </section>
+
   <!-- iPhone: sent to shortcut -->
   <section class="screen" id="s-sent">
     <div style="flex:1"></div>
@@ -421,16 +435,17 @@
   $('optVideos').onchange = setAccept; setAccept();
   if (iPhoneLike) {
     // Safari's picker re-encodes photos and stamps them with the time they were picked,
-    // so the browser can't tell the iPhone which photo is which. On iPhone the whole
-    // job runs inside the Swipeclean shortcut: native picker, preview, delete.
-    $('pickFiles').querySelector('b').innerHTML = 'למחוק תמונות מהאייפון <span class="tag">מוחק באמת</span>';
-    $('pickFiles').querySelector('small').textContent = 'נפתחת הגלריה של האייפון. מסמנים את התמונות, ואז בוחרים: למחוק את כולן, או לעבור אחת-אחת במסך מלא ולהחליט להשאיר או למחוק. הן עוברות ל"נמחקו לאחרונה".';
+    // so the page can't tell the iPhone which photo is which. On iPhone the photos are
+    // picked through the Swipeclean shortcut, which sends back each photo's real
+    // Date Taken + a preview; you swipe here; the shortcut deletes exactly those.
+    $('pickFiles').querySelector('b').innerHTML = 'תמונות מהאייפון <span class="tag">מוחק באמת</span>';
+    $('pickFiles').querySelector('small').textContent = 'קיצור הדרך פותח את הגלריה, אתה מסמן תמונות, והן חוזרות לכאן. מחליקים: ימינה נשאר, שמאלה נמחק. בסוף קיצור הדרך מוחק בדיוק את מה שהחלקת שמאלה.';
     $('pickAll').style.display = 'none';
   }
   let appendMode = false;
   const pick = (append) => { appendMode = append; $('fileInput').click(); };
-  $('pickFiles').onclick = () => iPhoneLike ? runOnPhone() : pick(false);
-  $('pickAll').onclick = () => iPhoneLike ? runOnPhone() : show('s-all');
+  $('pickFiles').onclick = () => iPhoneLike ? launchPick() : pick(false);
+  $('pickAll').onclick = () => iPhoneLike ? launchPick() : show('s-all');
   $('allOpen').onclick = () => pick(false);
   $('allBack').onclick = () => show('s-start');
   $('addMore1').onclick = () => pick(true);
@@ -521,6 +536,7 @@
     S = { idx: done.length, dec: {}, history: [] };
     done.forEach(it => S.dec[it.key] = remembered[it.key]);
 
+    $('addMore1').style.display = $('addMore2').style.display = mode === 'phone' ? 'none' : '';
     show('s-swipe');
     renderDeck();
     if (done.length && todo.length) {
@@ -549,8 +565,8 @@
     return `<div class="media">${mediaHTML(it, active)}
         <div class="stamp keep">נשאר</div><div class="stamp del">למחוק</div></div>
       <div class="info">
-        <div class="t">${esc(it.path)}</div>
-        <div class="x"><span>${it.taken || mode === 'folder' ? '📷 ' : ''}${fmtDate(it.date)}</span><span>${fmtSize(it.size)}</span>${it.kind === 'video' ? '<span>🎬 סרטון</span>' : ''}</div>
+        <div class="t">${mode === 'phone' ? 'תמונה מהאייפון' : esc(it.path)}</div>
+        <div class="x"><span>${it.taken || mode === 'folder' ? '📷 ' : ''}${fmtDate(it.date)}</span>${mode === 'phone' ? '' : `<span>${fmtSize(it.size)}</span>`}${it.kind === 'video' ? '<span>🎬 סרטון</span>' : ''}</div>
       </div>`;
   }
 
@@ -684,7 +700,7 @@
     const del = items.filter(it => S.dec[it.key] === 'd');
     const decided = items.filter(it => S.dec[it.key]);
     $('stDel').textContent = del.length;
-    $('stSize').textContent = fmtSize(del.reduce((s, it) => s + it.size, 0));
+    $('stSize').textContent = mode === 'phone' ? '—' : fmtSize(del.reduce((s, it) => s + it.size, 0));
     $('stKeep').textContent = items.length - del.length;
     $('revSub').textContent = del.length
       ? `לחיצה על תמונה מבטלת את הסימון שלה.${S.idx < items.length ? ` עברת על ${decided.length} מתוך ${items.length}.` : ''}`
@@ -704,7 +720,7 @@
       updateCounts();
     });
     $('folderActions').style.display = mode === 'folder' && del.length ? '' : 'none';
-    $('filesActions').style.display = mode === 'files' && del.length ? '' : 'none';
+    $('filesActions').style.display = (mode === 'files' || mode === 'phone') && del.length ? '' : 'none';
     $('backToSwipe').style.display = S.idx < items.length ? '' : 'none';
     updateCounts();
   }
@@ -712,7 +728,7 @@
   function updateCounts() {
     const del = items.filter(it => S.dec[it.key] === 'd');
     $('stDel').textContent = del.length;
-    $('stSize').textContent = fmtSize(del.reduce((s, it) => s + it.size, 0));
+    $('stSize').textContent = mode === 'phone' ? '—' : fmtSize(del.reduce((s, it) => s + it.size, 0));
     $('stKeep').textContent = items.length - del.length;
     $('deleteBtn').textContent = `מחק ${del.length} קבצים`;
     $('deleteBtn').disabled = !del.length;
@@ -854,20 +870,51 @@
     store.set(DEC_KEY, remembered);
     store.set(PEND_KEY, null);
     $('doneTitle').textContent = `${count} תמונות נמחקו מהאייפון`;
-    $('doneSub').textContent = `פינית בערך ${fmtSize(bytes)}. כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
+    $('doneSub').textContent = `${bytes ? `פינית בערך ${fmtSize(bytes)}. ` : ''}כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
     if (S) releaseExcept(new Set());
     show('s-done');
   }
   $('sentDone').onclick = () => finishDeleted(lastSent.map(it => it.key), lastSent.length, lastSent.reduce((s, it) => s + it.size, 0));
 
   // iPhone: the shortcut does everything itself
-  function runOnPhone() { launch('', { kind: 'run' }); }
+  function launchPick() { launch('{"pick":"1"}', { kind: 'pick' }); }
+  function loadFromText(t) {
+    const list = [];
+    for (const rec of String(t || '').split('#')) {
+      const i = rec.indexOf('|');
+      if (i < 0) continue;
+      const taken = rec.slice(0, i).trim();
+      const m = taken.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)$/);
+      if (!m) continue;
+      let bin;
+      try { bin = atob(rec.slice(i + 1).replace(/[^A-Za-z0-9+/=]/g, '')); } catch { continue; }
+      const bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      const [y, mo, d, h, mi, se] = m.slice(1).map(Number);
+      const date = new Date(y, mo - 1, d, h, mi, se).getTime();
+      list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, kind: 'image', file: new Blob([bytes], { type: 'image/jpeg' }) });
+    }
+    if (!list.length) { showErr('לא מצאתי תמונות בלוח. לחץ "לבחור תמונות מחדש".'); return; }
+    store.set(PEND_KEY, null);
+    const seen = {};
+    list.forEach(it => { seen[it.taken] = (seen[it.taken] || 0) + 1; it.path = it.taken + '#' + seen[it.taken]; });
+    mode = 'phone';
+    $('hdr').textContent = '';
+    begin(list);
+  }
+  $('loadBtn').onclick = async () => {
+    let t = $('loadBox').value;
+    if (!t) { try { t = await navigator.clipboard.readText(); } catch (e) { showErr('Safari לא נתן לקרוא את הלוח. פתח את "הדבק ידנית" למטה.'); return; } }
+    loadFromText(t);
+  };
+  $('loadBox').oninput = () => { if ($('loadBox').value.includes('|')) loadFromText($('loadBox').value); };
+  $('loadAgain').onclick = launchPick;
 
   // installation test
   $('pingBtn').onclick = () => {
     $('scName').onchange();
     $('pingStatus').innerHTML = '<p class="muted">פותח את אפליקציית קיצורים…</p>';
-    launch('', { kind: 'ping' });
+    launch('{"pick":"1"}', { kind: 'ping' });
   };
 
   let setupFrom = 's-start';
@@ -888,14 +935,14 @@
         : 'הנה ההודעה מהאייפון. ההחלטות שלך שמורות.';
     $('fixErr').style.display = err ? '' : 'none';
     $('fixErr').textContent = err || '';
-    $('fixRetry').style.display = pend.kind === 'run' || (pend.payload && pend.kind === 'delete') ? '' : 'none';
+    $('fixRetry').style.display = pend.kind === 'pick' || (pend.payload && pend.kind === 'delete') ? '' : 'none';
     show('s-fix');
   }
   $('fixInstall').onclick = () => openSetup('s-start');
   $('fixHome').onclick = () => show('s-start');
   $('fixRetry').onclick = () => {
     const pend = store.get(PEND_KEY);
-    if (pend && pend.kind === 'run') return runOnPhone();
+    if (pend && pend.kind === 'pick') return launchPick();
     if (!pend || !pend.payload) return show('s-start');
     copyText(pend.payload);
     launch(pend.payload, pend);
@@ -909,11 +956,8 @@
     history.replaceState(null, '', location.pathname);
     const pend = store.get(PEND_KEY) || {};
     if (sc === 'ok') {
-      if (pend.kind === 'run') {
-        store.set(PEND_KEY, null);
-        $('doneTitle').textContent = 'סיימת ✓';
-        $('doneSub').textContent = 'התמונות שמחקת עברו ל"נמחקו לאחרונה" באפליקציית התמונות. כדי לפנות את המקום מיד, רוקן שם את "נמחקו לאחרונה".';
-        show('s-done');
+      if (pend.kind === 'pick') {
+        show('s-load');
       } else if (pend.kind === 'ping') {
         store.set(PEND_KEY, null);
         openSetup('s-start');
