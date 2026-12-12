@@ -40,7 +40,7 @@ actions = []
 
 # Two modes, chosen by the JSON the web page sends:
 #
-# {"load": "1", "from", "to"}  Find Photos taken in that period (oldest first, images
+# {"load": "1", "from", "to"}  Find Photos taken in that period (newest first, images
 #                only, up to BATCH), then for each photo: its Date Taken from the library + a small JPEG,
 #                copied to the clipboard as "yyyy-MM-dd HH:mm:ss|<base64>#...".
 #                The page reads that, and you swipe in the page.
@@ -74,14 +74,14 @@ actions.append(action("gettext", UUID=st_u, WFTextActionText="start"))
 actions.append(action("setvariable", WFVariableName="Recs", WFInput=att(out(st_u, "Text"))))
 
 def find_photos(a, b, limit=None):
-    """Find Photos: photos and videos whose Date Taken is between variables a and b, oldest first.
+    """Find Photos: photos and videos whose Date Taken is between variables a and b, newest first.
     Load and delete use this same query, so delete finds exactly what load showed."""
     u = uid()
     params = dict(
         UUID=u,
         WFContentItemLimitEnabled=limit is not None,
         WFContentItemSortProperty="Date Taken",
-        WFContentItemSortOrder="Oldest First",
+        WFContentItemSortOrder="Latest First",
         WFContentItemFilter={
             "Value": {
                 "WFActionParameterFilterPrefix": 1,
