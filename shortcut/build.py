@@ -40,8 +40,8 @@ actions = []
 
 # Two modes, chosen by the JSON the web page sends:
 #
-# {"pick": "1"}  Select Photos (native picker, so photos keep their real identity),
-#                then for each photo: its Date Taken from the library + a small JPEG,
+# {"load": "1", "from", "to"}  Find Photos taken in that period (oldest first, images
+#                only, up to BATCH), then for each photo: its Date Taken from the library + a small JPEG,
 #                copied to the clipboard as "yyyy-MM-dd HH:mm:ss|<base64>#...".
 #                The page reads that, and you swipe in the page.
 #                (Photos picked in Safari itself are re-encoded and stamped with the
@@ -54,14 +54,51 @@ actions = []
 dict_u = uid()
 actions.append(action("detect.dictionary", UUID=dict_u, WFInput=att({"Type": "ExtensionInput"})))
 
-pick_u = uid()
-actions.append(action("getvalueforkey", UUID=pick_u, WFDictionaryKey="pick", WFInput=att(out(dict_u, "Dictionary"))))
+BATCH = 200  # photos per load; the page asks for the next batch after the last one
+
+load_u = uid()
+actions.append(action("getvalueforkey", UUID=load_u, WFDictionaryKey="load", WFInput=att(out(dict_u, "Dictionary"))))
 pick_g = uid()
 actions.append(action("conditional", GroupingIdentifier=pick_g, WFControlFlowMode=0, WFCondition=100,
-                      WFInput={"Type": "Variable", "Variable": att(out(pick_u, "Dictionary Value"))}))
+                      WFInput={"Type": "Variable", "Variable": att(out(load_u, "Dictionary Value"))}))
+
+for key, name in (("from", "LFrom"), ("to", "LTo")):
+    u = uid(); d = uid()
+    actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
+    actions.append(action("detect.date", UUID=d, WFInput=att(out(u, "Dictionary Value"))))
+    actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(d, "Dates"))))
 
 sel_u = uid()
-actions.append(action("selectphoto", UUID=sel_u, WFSelectMultiplePhotos=True))
+actions.append(action(
+    "filter.photos",
+    UUID=sel_u,
+    WFContentItemLimitEnabled=True,
+    WFContentItemLimitNumber=float(BATCH),
+    WFContentItemSortProperty="Date Taken",
+    WFContentItemSortOrder="Oldest First",
+    WFContentItemFilter={
+        "Value": {
+            "WFActionParameterFilterPrefix": 1,
+            "WFContentPredicateBoundedDate": False,
+            "WFActionParameterFilterTemplates": [
+                {
+                    "Bounded": True,
+                    "Operator": 1003,
+                    "Property": "Date Taken",
+                    "Removable": True,
+                    "Values": {"Date": tokstr(var("LFrom")), "AnotherDate": tokstr(var("LTo")), "Unit": 4},
+                },
+                {
+                    "Operator": 4,
+                    "Property": "Media Type",
+                    "Removable": True,
+                    "Values": {"Enumeration": {"Value": "Image", "WFSerializationType": "WFStringSubstitutableState"}},
+                },
+            ],
+        },
+        "WFSerializationType": "WFContentPredicateTableTemplate",
+    },
+))
 pr_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=0,
                       WFInput=att(out(sel_u, "Photos"))))
@@ -69,10 +106,10 @@ f_u = uid()
 actions.append(action("format.date", UUID=f_u, WFDateFormatStyle="Custom", WFDateFormat="yyyy-MM-dd HH:mm:ss",
                       WFDate=tokstr(var("Repeat Item", "Date Taken"))))
 r_u = uid()
-actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="700"))
+actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="500"))
 c_u = uid()
 actions.append(action("image.convert", UUID=c_u, WFInput=att(out(r_u, "Resized Image")), WFImageFormat="JPEG",
-                      WFImageCompressionQuality=0.6, WFImagePreserveMetadata=False))
+                      WFImageCompressionQuality=0.5, WFImagePreserveMetadata=False))
 b_u = uid()
 actions.append(action("base64encode", UUID=b_u, WFInput=att(out(c_u, "Converted Image")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
