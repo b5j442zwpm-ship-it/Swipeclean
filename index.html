@@ -238,6 +238,7 @@
     <h1>איזו תקופה לנקות?</h1>
     <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 40 בכל פעם, מהישנה לחדשה. מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
     <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך 20–40 שניות (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. בסוף היא חוזרת לכאן לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
+    <div class="note"><b>פעם אחת לפני הכול:</b> <b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה האייפון עוצר עם ההודעה "trying to share 40 Photos items, which is not allowed".</div>
     <div class="seg" id="rangePresets">
       <button data-p="all">כל הגלריה</button>
       <button data-p="year">השנה האחרונה</button>
@@ -296,7 +297,11 @@
       <div class="note">השם חייב להיות בדיוק <b dir="ltr">Swipeclean</b>. אם בקיצורים הוא נקרא אחרת (למשל <span dir="ltr">Swipeclean 2</span> או <span dir="ltr">Swipeclean-1</span>): מחק את הישנים, ואז לחיצה ארוכה על החדש ← <b>שינוי שם</b> ← <b dir="ltr">Swipeclean</b>. אפשר גם פשוט לכתוב למטה את השם שמופיע אצלך.</div>
     </div>
     <div class="card">
-      <h2>שלב 2: בדיקה</h2>
+      <h2>שלב 2: הגדרה אחת באייפון</h2>
+      <p class="muted"><b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה קיצור הדרך לא יכול להעביר את התמונות לאתר.</p>
+    </div>
+    <div class="card">
+      <h2>שלב 3: בדיקה</h2>
       <p class="muted">לחיצה אחת מפעילה את קיצור הדרך בלי למחוק כלום. אם הכול תקין תחזור לכאן עם אישור שהכול עובד.</p>
       <div class="muted">שם קיצור הדרך אצלך:</div>
       <input class="field" id="scName" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -1001,6 +1006,10 @@
         : 'הנה ההודעה מהאייפון. ההחלטות שלך שמורות.';
     $('fixErr').style.display = err ? '' : 'none';
     $('fixErr').textContent = err || '';
+    if (/not allowed|allow this in settings|large amounts/i.test(err || '')) {
+      $('fixTitle').textContent = 'צריך להדליק הגדרה אחת באייפון';
+      $('fixSub').innerHTML = `${'<b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים)'}. אחרי זה חזור לכאן ולחץ "נסה שוב".`;
+    }
     $('fixRetry').style.display = pend.kind === 'pick' || (pend.payload && pend.kind === 'delete') ? '' : 'none';
     show('s-fix');
   }
