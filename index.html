@@ -57,6 +57,7 @@
   .media .blur{position:absolute;inset:-20px;background:center/cover no-repeat;filter:blur(24px) brightness(.45)}
   .media img,.media video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
   .media video{pointer-events:auto}
+  .media .vbadge{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:10px 18px;font-size:18px;pointer-events:none}
   .media .noprev{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);padding:24px;font-size:14px}
   .media .noprev div{font-size:44px;margin-bottom:8px}
   .tcard .info{padding:12px 16px 14px;background:var(--panel);border-top:1px solid var(--line)}
@@ -573,12 +574,13 @@
 
   // ---------- media URLs (kept small: only what's on screen) ----------
   const urls = new Map();
-  const urlFor = (it) => { if (!urls.has(it.key)) urls.set(it.key, URL.createObjectURL(it.file)); return urls.get(it.key); };
+  const urlFor = (it) => { if (!urls.has(it.key)) urls.set(it.key, URL.createObjectURL(it.file || it.poster)); return urls.get(it.key); };
   function releaseExcept(keepKeys) {
     for (const [k, u] of urls) if (!keepKeys.has(k)) { URL.revokeObjectURL(u); urls.delete(k); }
   }
 
   function mediaHTML(it, active) {
+    if (!it.file && it.poster) return `<img src="${urlFor(it)}" alt="" draggable="false" decoding="async"><div class="vbadge">🎬 סרטון</div>`;
     if (!it.file) return `<div class="noprev" style="display:grid"><span><div style="font-size:64px">🎬</div>סרטון<br>${esc(fmtDate(it.date))}<br><small>אפשר לפתוח אותו באפליקציית התמונות לפי התאריך</small></span></div>`;
     const u = urlFor(it);
     if (it.kind === 'video') {
@@ -712,8 +714,9 @@
     const job = ++thumbJob;
     for (const it of list) {
       if (job !== thumbJob || !$('s-review').classList.contains('active')) return;
-      if (it.kind !== 'image') continue;
-      if (!thumbs.has(it.key)) thumbs.set(it.key, await makeThumb(it.file));
+      const src = it.kind === 'image' ? it.file : it.poster;
+      if (!src) continue;
+      if (!thumbs.has(it.key)) thumbs.set(it.key, await makeThumb(src));
       const u = thumbs.get(it.key);
       const el = [...$('grid').querySelectorAll('img[data-thumb]')].find(x => x.dataset.thumb === it.key);
       if (el) { if (u) el.src = u; else el.remove(); }
@@ -735,6 +738,7 @@
     $('grid').innerHTML = del.map((it, i) => {
       let inner = `<div class="fn">${esc(it.name)}</div>`;
       if (it.kind === 'image') inner += `<img alt="" data-thumb="${esc(it.key)}"${thumbs.has(it.key) ? ` src="${thumbs.get(it.key)}"` : ''}>`;
+      else if (it.poster) inner = `<div class="fn">🎬 ${esc(it.name)}</div><img alt="" data-thumb="${esc(it.key)}"${thumbs.has(it.key) ? ` src="${thumbs.get(it.key)}"` : ''}>`;
       else inner = `<div class="fn">🎬<br>${esc(it.name)}</div>`;
       return `<div class="cell" data-k="${esc(it.key)}">${inner}<div class="badge">🗑</div></div>`;
     }).join('');
@@ -981,15 +985,23 @@
       // no capture time: keep it anyway (identified by position), shown next to its neighbour
       const date = m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : (lastDate || Date.now());
       if (m) lastDate = date;
-      if (rest.trim() === 'V') {   // video: date only, no preview
-        list.push({ name: fmtDate(date), path: '🎬 ' + fmtDate(date), size: 0, date, taken, ident, kind: 'video', file: null });
+      const toBlob = (b64) => {
+        let bin;
+        try { bin = atob(b64.replace(/[^A-Za-z0-9+/=]/g, '')); } catch { return null; }
+        if (!bin.length) return null;
+        const bytes = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+        return new Blob([bytes], { type: 'image/jpeg' });
+      };
+      const rt = rest.trim();
+      if (rt === 'V' || rt.startsWith('V:')) {   // video: a still frame as preview (or none)
+        const poster = rt.length > 2 ? toBlob(rt.slice(2)) : null;
+        list.push({ name: fmtDate(date), path: '🎬 ' + fmtDate(date), size: 0, date, taken, ident, kind: 'video', file: null, poster });
         continue;
       }
-      let bin;
-      try { bin = atob(rest.replace(/[^A-Za-z0-9+/=]/g, '')); } catch { continue; }
-      const bytes = new Uint8Array(bin.length);
-      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-      list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, ident, kind: 'image', file: new Blob([bytes], { type: 'image/jpeg' }) });
+      const blob = toBlob(rest);
+      if (!blob) continue;
+      list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, ident, kind: 'image', file: blob });
     }
     // Batches go newest → oldest, like the Photos app. Shortcuts ignores the seconds of the
     // "to" bound, so each batch asks up to a minute past where the last one ended and we
