@@ -74,7 +74,7 @@ actions.append(action("gettext", UUID=st_u, WFTextActionText="start"))
 actions.append(action("setvariable", WFVariableName="Recs", WFInput=att(out(st_u, "Text"))))
 
 def find_photos(a, b, limit=None):
-    """Find Photos: images whose Date Taken is between variables a and b, oldest first.
+    """Find Photos: photos and videos whose Date Taken is between variables a and b, oldest first.
     Load and delete use this same query, so delete finds exactly what load showed."""
     u = uid()
     params = dict(
@@ -94,12 +94,6 @@ def find_photos(a, b, limit=None):
                         "Removable": True,
                         "Values": {"Date": tokstr(var(a)), "AnotherDate": tokstr(var(b)), "Unit": 4},
                     },
-                    {
-                        "Operator": 4,
-                        "Property": "Media Type",
-                        "Removable": True,
-                        "Values": {"Enumeration": {"Value": "Image", "WFSerializationType": "WFStringSubstitutableState"}},
-                    },
                 ],
             },
             "WFSerializationType": "WFContentPredicateTableTemplate",
@@ -111,6 +105,11 @@ def find_photos(a, b, limit=None):
     return u
 
 
+vt_u = uid(); vd_u = uid()
+actions.append(action("gettext", UUID=vt_u, WFTextActionText='{"Video": "1"}'))
+actions.append(action("detect.dictionary", UUID=vd_u, WFInput=att(out(vt_u, "Text"))))
+actions.append(action("setvariable", WFVariableName="VidDict", WFInput=att(out(vd_u, "Dictionary"))))
+
 sel_u = find_photos("LFrom", "LTo", BATCH)
 pr_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=0,
@@ -118,6 +117,20 @@ actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFCont
 f_u = uid()
 actions.append(action("format.date", UUID=f_u, WFDateFormatStyle="Custom", WFDateFormat="yyyy-MM-dd HH:mm:ss",
                       WFDate=tokstr(var("Repeat Item", "Date Taken"))))
+# Video? (dictionary lookup + "has any value": the If form known to work on iOS 26)
+mv_u = uid()
+actions.append(action("getvalueforkey", UUID=mv_u, WFDictionaryKey=tokstr(var("Repeat Item", "Media Type")),
+                      WFInput=att(var("VidDict"))))
+vid_g = uid()
+actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=0, WFCondition=100,
+                      WFInput={"Type": "Variable", "Variable": att(out(mv_u, "Dictionary Value"))}))
+# video: date only, no preview (sending the video itself would be far too slow)
+tv_u = uid()
+actions.append(action("gettext", UUID=tv_u, WFTextActionText={
+    "Value": {"string": "\ufffc|V", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date")}},
+    "WFSerializationType": "WFTextTokenString"}))
+actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tv_u, "Text"))))
+actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
 r_u = uid()
 actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="400"))
 c_u = uid()
@@ -131,6 +144,7 @@ actions.append(action("gettext", UUID=t_u, WFTextActionText={
     "Value": {"string": "\ufffc|\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": out(b_u, "Base64 Encoded")}},
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(t_u, "Text"))))
+actions.append(action("conditional", UUID=uid(), GroupingIdentifier=vid_g, WFControlFlowMode=2))
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=2))
 j_u = uid()
 actions.append(action("text.combine", UUID=j_u, text=att(var("Recs")), WFTextSeparator="Custom", WFTextCustomSeparator="#"))
