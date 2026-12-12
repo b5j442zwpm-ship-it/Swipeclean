@@ -73,37 +73,45 @@ st_u = uid()
 actions.append(action("gettext", UUID=st_u, WFTextActionText="start"))
 actions.append(action("setvariable", WFVariableName="Recs", WFInput=att(out(st_u, "Text"))))
 
-sel_u = uid()
-actions.append(action(
-    "filter.photos",
-    UUID=sel_u,
-    WFContentItemLimitEnabled=True,
-    WFContentItemLimitNumber=float(BATCH),
-    WFContentItemSortProperty="Date Taken",
-    WFContentItemSortOrder="Oldest First",
-    WFContentItemFilter={
-        "Value": {
-            "WFActionParameterFilterPrefix": 1,
-            "WFContentPredicateBoundedDate": False,
-            "WFActionParameterFilterTemplates": [
-                {
-                    "Bounded": True,
-                    "Operator": 1003,
-                    "Property": "Date Taken",
-                    "Removable": True,
-                    "Values": {"Date": tokstr(var("LFrom")), "AnotherDate": tokstr(var("LTo")), "Unit": 4},
-                },
-                {
-                    "Operator": 4,
-                    "Property": "Media Type",
-                    "Removable": True,
-                    "Values": {"Enumeration": {"Value": "Image", "WFSerializationType": "WFStringSubstitutableState"}},
-                },
-            ],
+def find_photos(a, b, limit=None):
+    """Find Photos: images whose Date Taken is between variables a and b, oldest first.
+    Load and delete use this same query, so delete finds exactly what load showed."""
+    u = uid()
+    params = dict(
+        UUID=u,
+        WFContentItemLimitEnabled=limit is not None,
+        WFContentItemSortProperty="Date Taken",
+        WFContentItemSortOrder="Oldest First",
+        WFContentItemFilter={
+            "Value": {
+                "WFActionParameterFilterPrefix": 1,
+                "WFContentPredicateBoundedDate": False,
+                "WFActionParameterFilterTemplates": [
+                    {
+                        "Bounded": True,
+                        "Operator": 1003,
+                        "Property": "Date Taken",
+                        "Removable": True,
+                        "Values": {"Date": tokstr(var(a)), "AnotherDate": tokstr(var(b)), "Unit": 4},
+                    },
+                    {
+                        "Operator": 4,
+                        "Property": "Media Type",
+                        "Removable": True,
+                        "Values": {"Enumeration": {"Value": "Image", "WFSerializationType": "WFStringSubstitutableState"}},
+                    },
+                ],
+            },
+            "WFSerializationType": "WFContentPredicateTableTemplate",
         },
-        "WFSerializationType": "WFContentPredicateTableTemplate",
-    },
-))
+    )
+    if limit is not None:
+        params["WFContentItemLimitNumber"] = float(limit)
+    actions.append(action("filter.photos", **params))
+    return u
+
+
+sel_u = find_photos("LFrom", "LTo", BATCH)
 pr_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=0,
                       WFInput=att(out(sel_u, "Photos"))))
@@ -145,55 +153,13 @@ for key, name in (("from", "From"), ("to", "To"), ("times", "Times"), ("ranges",
     actions.append(action("setvariable", WFVariableName=name, WFInput=att(src)))
 
 
-def find_between(a, b):
-    """Find Photos whose Date Taken is between variables a and b."""
-    u = uid()
-    actions.append(action(
-        "filter.photos",
-        UUID=u,
-        WFContentItemLimitEnabled=False,
-        WFContentItemFilter={
-            "Value": {
-                "WFActionParameterFilterPrefix": 1,
-                "WFContentPredicateBoundedDate": False,
-                "WFActionParameterFilterTemplates": [{
-                    "Bounded": True,
-                    "Operator": 1003,
-                    "Property": "Date Taken",
-                    "Removable": True,
-                    "Values": {"Date": tokstr(var(a)), "AnotherDate": tokstr(var(b)), "Unit": 4},
-                }],
-            },
-            "WFSerializationType": "WFContentPredicateTableTemplate",
-        },
-    ))
-    return u
-
-
-# The page sends "ranges": short windows around the marked photos ("from~to|from~to").
-# Searching only those windows keeps the loop below small, instead of walking every
-# photo between the oldest and newest marked one (which froze with many photos).
-sp_u = uid()
-actions.append(action("text.split", UUID=sp_u, WFTextSeparator="Custom", WFTextCustomSeparator="|",
-                      text=tokstr(var("Ranges"))))
-rr_g = uid()
-actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rr_g, WFControlFlowMode=0,
-                      WFInput=att(out(sp_u, "Split Text"))))
-ab_u = uid()
-actions.append(action("text.split", UUID=ab_u, WFTextSeparator="Custom", WFTextCustomSeparator="~",
-                      text=tokstr(var("Repeat Item"))))
-for which, name in (("First Item", "RFrom"), ("Last Item", "RTo")):
-    g = uid(); d = uid()
-    actions.append(action("getitemfromlist", UUID=g, WFItemSpecifier=which, WFInput=att(out(ab_u, "Split Text"))))
-    actions.append(action("detect.date", UUID=d, WFInput=att(out(g, "Item from List"))))
-    actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(d, "Dates"))))
-f_u = find_between("RFrom", "RTo")
-actions.append(action("appendvariable", WFVariableName="Cand", WFInput=att(out(f_u, "Photos"))))
-actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rr_g, WFControlFlowMode=2))
+# Same query as load, over the span of the photos marked for deletion (the page sends
+# from/to a minute around them). That span lies inside one loaded batch, so it is small.
+cand_u = find_photos("From", "To")
 
 rep_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=0,
-                      WFInput=att(var("Cand"))))
+                      WFInput=att(out(cand_u, "Photos"))))
 
 fmt_u = uid()
 actions.append(action("format.date", UUID=fmt_u, WFDateFormatStyle="Custom",
@@ -211,7 +177,7 @@ actions.append(action("conditional", UUID=uid(), GroupingIdentifier=if_g, WFCont
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=2))
 
 c1 = uid(); c2 = uid()
-actions.append(action("count", UUID=c1, WFCountType="Items", Input=att(var("Cand"))))
+actions.append(action("count", UUID=c1, WFCountType="Items", Input=att(out(cand_u, "Photos"))))
 actions.append(action("count", UUID=c2, WFCountType="Items", Input=att(var("ToDelete"))))
 actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCancelButtonShown=True,
     WFAlertActionMessage={"Value": {"string": "נבדקו \ufffc תמונות בין \ufffc ל-\ufffc.\nמתוכן \ufffc תואמות למה שסימנת ויימחקו.",
