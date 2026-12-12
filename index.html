@@ -237,7 +237,7 @@
   <section class="screen" id="s-range">
     <h1>איזו תקופה לנקות?</h1>
     <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 40 בכל פעם, מהישנה לחדשה. מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
-    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך 20–40 שניות (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. בסוף היא חוזרת לכאן לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
+    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך 20–40 שניות (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. כשהעיגול נעצר: אם פתחת את האתר מהאייקון במסך הבית, לחץ על <b>◀ Swipeclean</b> בפינה השמאלית העליונה כדי לחזור לכאן. בספארי היא חוזרת לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
     <div class="note"><b>פעם אחת לפני הכול:</b> <b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה האייפון עוצר עם ההודעה "trying to share 40 Photos items, which is not allowed".</div>
     <div class="seg" id="rangePresets">
       <button data-p="all">כל הגלריה</button>
@@ -820,7 +820,11 @@
   const embedded = (() => { try { return window.top !== window; } catch { return true; } })();
   const inAppBrowser = /\b(FBAN|FBAV|Instagram|Line\/|GSA\/|Claude)/i.test(navigator.userAgent);
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const canCallback = !embedded && /^https?:$/.test(location.protocol);
+  // Home-screen web app: Shortcuts can't return into it (a return link would open Safari/Chrome,
+  // which has different storage). So there we run the shortcut plainly and pick up again
+  // when you come back to the app (the "◀ Swipeclean" link at the top-left of the screen).
+  const standalone = !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  const canCallback = !embedded && !standalone && /^https?:$/.test(location.protocol);
   if (embedded || inAppBrowser) $('safariBanner').style.display = 'flex';
   const PAGES = 'https://b5j442zwpm-ship-it.github.io/Swipeclean/';
   if (!/github\.io$/.test(location.hostname)) {
@@ -863,6 +867,19 @@
     $('sentAgain').href = url;
     try { window.top.location.href = url; } catch { location.href = url; }
   }
+  // back in the app without a return link (home-screen web app, or the link opened elsewhere)
+  function resumePending() {
+    const pend = store.get(PEND_KEY);
+    if (!pend || Date.now() - (pend.t || 0) < 1500 || Date.now() - pend.t > 30 * 60000) return;
+    const active = document.querySelector('.screen.active')?.id;
+    if (pend.kind === 'pick' && active !== 's-load' && active !== 's-swipe') show('s-load');
+    else if (pend.kind === 'ping' && active === 's-setup') {
+      store.set(PEND_KEY, null);
+      $('pingStatus').innerHTML = '<p class="ok">אם קיצורים נפתח ולא הופיעה שגיאה, הוא מותקן ועובד ✓</p>';
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(resumePending, 300); });
+  window.addEventListener('pageshow', () => setTimeout(resumePending, 300));
   $('phoneDelBtn').onclick = async () => {
     const { list } = phonePlan();
     if (!list.length) return;
@@ -957,6 +974,10 @@
       const [y, mo, d, h, mi, se] = m.slice(1).map(Number);
       const date = new Date(y, mo - 1, d, h, mi, se).getTime();
       list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, kind: 'image', file: new Blob([bytes], { type: 'image/jpeg' }) });
+    }
+    if (!list.length && !/^start\b/.test(String(t || '').trim())) {
+      showErr('התמונות עוד לא מוכנות. חכה שקיצורים יסיים (העיגול נעצר), חזור לכאן ולחץ שוב.');
+      return;
     }
     if (!list.length) {
       const r = store.get(RANGE_KEY);
