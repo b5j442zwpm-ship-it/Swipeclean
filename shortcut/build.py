@@ -68,6 +68,11 @@ for key, name in (("from", "LFrom"), ("to", "LTo")):
     actions.append(action("detect.date", UUID=d, WFInput=att(out(u, "Dictionary Value"))))
     actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(d, "Dates"))))
 
+# start the list with a marker so "Combine" never gets an empty variable (0 photos found)
+st_u = uid()
+actions.append(action("gettext", UUID=st_u, WFTextActionText="start"))
+actions.append(action("setvariable", WFVariableName="Recs", WFInput=att(out(st_u, "Text"))))
+
 sel_u = uid()
 actions.append(action(
     "filter.photos",
@@ -122,6 +127,10 @@ actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFCont
 j_u = uid()
 actions.append(action("text.combine", UUID=j_u, text=att(var("Recs")), WFTextSeparator="Custom", WFTextCustomSeparator="#"))
 actions.append(action("setclipboard", WFInput=att(out(j_u, "Combined Text"))))
+# The shortcut's output goes back to the page in the return URL (x-success ...&result=),
+# so end with a tiny output instead of the whole photo list.
+actions.append(action("output", WFOutput={"Value": {"string": "ok"}, "WFSerializationType": "WFTextTokenString"},
+                      WFNoOutputSurfaceBehavior="Do Nothing"))
 
 actions.append(action("conditional", GroupingIdentifier=pick_g, WFControlFlowMode=1))
 

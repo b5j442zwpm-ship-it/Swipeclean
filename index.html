@@ -837,15 +837,21 @@
     return { list, manual };
   }
   let lastPayload = '', lastSent = [];
-  function shortcutUrl(payload) {
-    const back = location.origin + location.pathname;
+  function shortcutUrl(payload, pending) {
+    // what we were doing travels in the return address too, because Shortcuts may
+    // come back in a different browser (the default one) that has no localStorage from this one
+    const p = pending || {};
+    const back = location.origin + location.pathname + '?k=' + encodeURIComponent(p.kind || '') +
+      (p.count ? '&n=' + p.count : '') +
+      (p.kind === 'pick' && p.range ? '&f=' + encodeURIComponent(p.range.from) + '&t=' + encodeURIComponent(p.range.to) +
+        '&fd=' + encodeURIComponent(p.range.fromDay) + '&td=' + encodeURIComponent(p.range.toDay) : '') + '&';
     const q = 'name=' + encodeURIComponent(scName()) +
       (payload && payload.length < 30000 ? '&input=text&text=' + encodeURIComponent(payload) : '');
     if (!canCallback) return 'shortcuts://run-shortcut?' + q;
     return 'shortcuts://x-callback-url/run-shortcut?' + q +
-      '&x-success=' + encodeURIComponent(back + '?sc=ok') +
-      '&x-cancel=' + encodeURIComponent(back + '?sc=cancel') +
-      '&x-error=' + encodeURIComponent(back + '?sc=err');
+      '&x-success=' + encodeURIComponent(back + 'sc=ok') +
+      '&x-cancel=' + encodeURIComponent(back + 'sc=cancel') +
+      '&x-error=' + encodeURIComponent(back + 'sc=err');
   }
   async function copyText(t) {
     try { await navigator.clipboard.writeText(t); return; } catch {}
@@ -853,7 +859,7 @@
   }
   function launch(payload, pending) {
     store.set(PEND_KEY, Object.assign({ payload, t: Date.now() }, pending));
-    const url = shortcutUrl(payload);
+    const url = shortcutUrl(payload, pending);
     $('sentAgain').href = url;
     try { window.top.location.href = url; } catch { location.href = url; }
   }
@@ -931,7 +937,7 @@
   function launchLoad() {
     const r = store.get(RANGE_KEY);
     if (!r) return openRange();
-    launch(JSON.stringify({ load: '1', from: r.next || r.from, to: r.to }), { kind: 'pick' });
+    launch(JSON.stringify({ load: '1', from: r.next || r.from, to: r.to }), { kind: 'pick', range: r });
   }
   const launchPick = launchLoad;
   const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
@@ -1029,7 +1035,12 @@
     const sc = qs.get('sc');
     if (!sc) return;
     history.replaceState(null, '', location.pathname);
-    const pend = store.get(PEND_KEY) || {};
+    let pend = store.get(PEND_KEY) || {};
+    const k = qs.get('k');
+    if (k && pend.kind !== k) pend = { kind: k, count: Number(qs.get('n')) || 0 };
+    // opened in another browser: bring the chosen period along, so "next batch" works here too
+    if (k === 'pick' && qs.get('f') && !store.get(RANGE_KEY))
+      store.set(RANGE_KEY, { from: qs.get('f'), to: qs.get('t'), fromDay: qs.get('fd'), toDay: qs.get('td') });
     if (sc === 'ok') {
       if (pend.kind === 'pick') {
         show('s-load');
