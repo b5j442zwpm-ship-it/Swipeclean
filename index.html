@@ -136,7 +136,7 @@
       <button class="source" id="pickFiles">
         <span class="ic">📱</span>
         <span><b>תמונות מהאייפון <span class="tag">מוחק דרך קיצור דרך</span></b>
-        <small>בוחרים תמונות מהגלריה ומחליקים. בסוף קיצור דרך באייפון מוחק בפועל את מה שסימנת. בפעם הראשונה צריך להגדיר אותו (כ-3 דקות).</small></span>
+        <small>בוחרים תמונות מהגלריה ומחליקים. בסוף קיצור דרך באייפון מוחק בפועל את מה שסימנת. אפשר לבחור הרבה תמונות; אם הן שמורות ב-iCloud האייפון צריך כמה שניות להכין אותן לפני שהאתר נפתח.</small></span>
       </button>
       <button class="source" id="pickAll">
         <span class="ic">🖼</span>
@@ -415,6 +415,10 @@
   };
 
   // ---------- source: file picker ----------
+  const iPhoneLike = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (iPhoneLike) $('optVideos').checked = false;
+  const setAccept = () => { $('fileInput').accept = $('optVideos').checked ? 'image/*,video/*' : 'image/*'; };
+  $('optVideos').onchange = setAccept; setAccept();
   let appendMode = false;
   const pick = (append) => { appendMode = append; $('fileInput').click(); };
   $('pickFiles').onclick = () => pick(false);
@@ -529,8 +533,7 @@
     if (it.kind === 'video') {
       return `<video src="${u}" ${active ? 'autoplay' : ''} muted playsinline loop controls preload="metadata"></video>`;
     }
-    return `<div class="blur" style="background-image:url('${u}')"></div>
-      <img src="${u}" alt="" draggable="false" onerror="this.style.display='none';this.previousElementSibling.style.display='none';this.nextElementSibling.style.display='grid'">
+    return `<img src="${u}" alt="" draggable="false" decoding="async" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
       <div class="noprev" style="display:none"><span><div>🖼</div>הדפדפן לא מצליח להציג את הפורמט הזה (למשל HEIC ב־Chrome).<br>אפשר עדיין להחליט לפי השם והתאריך.</span></div>`;
   }
 
@@ -634,6 +637,38 @@
   }
 
   // ---------- review ----------
+  // thumbnails: decode one photo at a time, shrink it, keep only the small copy
+  const thumbs = new Map();
+  let thumbJob = 0;
+  async function makeThumb(file) {
+    const big = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = big;
+      await img.decode();
+      const sc = 240 / Math.max(img.naturalWidth, img.naturalHeight, 1);
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.naturalWidth * Math.min(1, sc)));
+      cv.height = Math.max(1, Math.round(img.naturalHeight * Math.min(1, sc)));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      img.src = '';
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.7));
+      cv.width = cv.height = 0;
+      return blob ? URL.createObjectURL(blob) : null;
+    } catch { return null; } finally { URL.revokeObjectURL(big); }
+  }
+  async function queueThumbs(list) {
+    const job = ++thumbJob;
+    for (const it of list) {
+      if (job !== thumbJob || !$('s-review').classList.contains('active')) return;
+      if (it.kind !== 'image') continue;
+      if (!thumbs.has(it.key)) thumbs.set(it.key, await makeThumb(it.file));
+      const u = thumbs.get(it.key);
+      const el = [...$('grid').querySelectorAll('img[data-thumb]')].find(x => x.dataset.thumb === it.key);
+      if (el) { if (u) el.src = u; else el.remove(); }
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
   let gridUrls = [];
   function showReview() {
     show('s-review');
@@ -648,10 +683,11 @@
       : 'לא סימנת שום דבר למחיקה.';
     $('grid').innerHTML = del.map((it, i) => {
       let inner = `<div class="fn">${esc(it.name)}</div>`;
-      if (it.kind === 'image') { const u = URL.createObjectURL(it.file); gridUrls.push(u); inner += `<img src="${u}" loading="lazy" alt="" onerror="this.remove()">`; }
+      if (it.kind === 'image') inner += `<img alt="" data-thumb="${esc(it.key)}"${thumbs.has(it.key) ? ` src="${thumbs.get(it.key)}"` : ''}>`;
       else inner = `<div class="fn">🎬<br>${esc(it.name)}</div>`;
       return `<div class="cell" data-k="${esc(it.key)}">${inner}<div class="badge">🗑</div></div>`;
     }).join('');
+    queueThumbs(del);
     $('grid').querySelectorAll('.cell').forEach(c => c.onclick = () => {
       const k = c.dataset.k;
       S.dec[k] = S.dec[k] === 'd' ? 'k' : 'd';
@@ -777,11 +813,20 @@
     if (!confirm(`למחוק ${list.length} תמונות מהאייפון?\nהן יעברו ל"נמחקו לאחרונה" ל-30 יום.`)) return;
     const times = [...new Set(list.map(it => it.taken))].sort();
     const ms = list.map(it => it.date);
+    // short search windows around the marked photos, so the shortcut only checks those
+    const sorted = ms.slice().sort((a, b) => a - b), ranges = [];
+    let a0 = sorted[0], a1 = sorted[0];
+    for (const t of sorted.slice(1)) {
+      if (t - a1 <= 120000) { a1 = t; continue; }
+      ranges.push(fmtStamp(a0 - 2000) + '~' + fmtStamp(a1 + 2000)); a0 = a1 = t;
+    }
+    ranges.push(fmtStamp(a0 - 2000) + '~' + fmtStamp(a1 + 2000));
     lastPayload = JSON.stringify({
-      from: fmtStamp(Math.min(...ms) - 60000),
-      to: fmtStamp(Math.max(...ms) + 60000),
+      from: fmtStamp(sorted[0] - 60000),
+      to: fmtStamp(sorted[sorted.length - 1] + 60000),
       count: list.length,
-      times: times.join('|')
+      times: times.join('|'),
+      ranges: ranges.join('|')
     });
     lastSent = list;
     $('payloadBox').value = lastPayload;
@@ -875,7 +920,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
-  function reset() { releaseExcept(new Set()); items = []; S = null; rootDir = null; mode = null; $('hdr').textContent = ''; show('s-start'); }
+  function reset() { releaseExcept(new Set()); thumbs.forEach(u => u && URL.revokeObjectURL(u)); thumbs.clear(); items = []; S = null; rootDir = null; mode = null; $('hdr').textContent = ''; show('s-start'); }
   $('keepBtn').onclick = () => fling(null, true);
   $('delBtn').onclick = () => fling(null, false);
   $('undoBtn').onclick = undo;
