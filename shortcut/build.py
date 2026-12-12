@@ -80,6 +80,18 @@ st_u = uid()
 actions.append(action("gettext", UUID=st_u, WFTextActionText="start"))
 actions.append(action("setvariable", WFVariableName="Recs", WFInput=att(out(st_u, "Text"))))
 
+def open_back():
+    """Home-screen web app: the page sends back="webapp://<host>/..." and the shortcut reopens it
+    when done (iOS 16.4+ opens the installed web app for webapp:// URLs)."""
+    bk = uid()
+    actions.append(action("getvalueforkey", UUID=bk, WFDictionaryKey="back", WFInput=att(out(dict_u, "Dictionary"))))
+    g = uid()
+    actions.append(action("conditional", GroupingIdentifier=g, WFControlFlowMode=0, WFCondition=100,
+                          WFInput={"Type": "Variable", "Variable": att(out(bk, "Dictionary Value"))}))
+    actions.append(action("openurl", UUID=uid(), WFInput=att(out(bk, "Dictionary Value"))))
+    actions.append(action("conditional", UUID=uid(), GroupingIdentifier=g, WFControlFlowMode=2))
+
+
 def find_photos(a, b, limit=None):
     """Find Photos: photos and videos whose Date Taken is between variables a and b, newest first.
     Load and delete use this same query, so delete finds exactly what load showed."""
@@ -183,6 +195,7 @@ actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFCont
 j_u = uid()
 actions.append(action("text.combine", UUID=j_u, text=att(var("Recs")), WFTextSeparator="Custom", WFTextCustomSeparator="#"))
 actions.append(action("setclipboard", WFInput=att(out(j_u, "Combined Text"))))
+open_back()
 # The shortcut's output goes back to the page in the return URL (x-success ...&result=),
 # so end with a tiny output instead of the whole photo list.
 actions.append(action("output", WFOutput={"Value": {"string": "ok"}, "WFSerializationType": "WFTextTokenString"},
@@ -238,6 +251,7 @@ actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCan
             [out(c1, "Count"), var("From"), var("To"), out(c2, "Count")]))},
         "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("deletephotos", photos=att(var("ToDelete"))))
+open_back()
 
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=pick_g, WFControlFlowMode=2))
 

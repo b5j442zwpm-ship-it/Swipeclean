@@ -245,7 +245,7 @@
   <section class="screen" id="s-range">
     <h1>איזו תקופה לנקות?</h1>
     <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, כמה שבחרת בכל פעם (40, 80 או 120), לפי הסדר של הגלריה (מהחדשה לישנה). מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
-    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך חצי דקה ל-40 תמונות, דקה ל-80 ודקה וחצי ל-120 (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. כשהעיגול נעצר: אם פתחת את האתר מהאייקון במסך הבית, לחץ על <b>◀ Swipeclean</b> בפינה השמאלית העליונה כדי לחזור לכאן. בספארי היא חוזרת לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
+    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת לבד ועובדת בערך חצי דקה ל-40 תמונות, דקה ל-80 ודקה וחצי ל-120 (על Swipeclean מסתובב עיגול). אי אפשר להריץ אותה ברקע, זו מגבלה של האייפון. לא לסגור אותה. כשהיא מסיימת היא מחזירה אותך לכאן לבד והתמונות מופיעות. בפעם הראשונה היא תשאל אם לתת גישה לתמונות ואם לפתוח את Swipeclean: לאשר תמיד. אם היא לא חזרה לבד, לחץ על <b>◀ Swipeclean</b> בפינה השמאלית העליונה.</div>
     <div class="note"><b>פעם אחת לפני הכול:</b> <b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה האייפון עוצר עם ההודעה "trying to share … Photos items, which is not allowed".</div>
     <label class="muted" style="display:block;margin:4px 0 6px">כמה תמונות בכל טעינה?</label>
     <div class="seg" id="batchSeg" style="margin-bottom:12px">
@@ -883,7 +883,12 @@
     try { await navigator.clipboard.writeText(t); return; } catch {}
     try { const ta = $('payloadBox'); ta.value = t; ta.select(); document.execCommand('copy'); } catch {}
   }
+  // home-screen web app: the shortcut reopens us at the end (webapp://, iOS 16.4+)
+  const BACK_URL = 'webapp://' + location.host + location.pathname;
   function launch(payload, pending) {
+    if (standalone && /^https?:$/.test(location.protocol) && payload.startsWith('{')) {
+      try { const o = JSON.parse(payload); o.back = BACK_URL; payload = JSON.stringify(o); } catch {}
+    }
     store.set(PEND_KEY, Object.assign({ payload, t: Date.now() }, pending));
     const url = shortcutUrl(payload, pending);
     $('sentAgain').href = url;
@@ -894,11 +899,18 @@
     const pend = store.get(PEND_KEY);
     if (!pend || Date.now() - (pend.t || 0) < 1500 || Date.now() - pend.t > 30 * 60000) return;
     const active = document.querySelector('.screen.active')?.id;
-    if (pend.kind === 'pick' && active !== 's-load' && active !== 's-swipe') show('s-load');
+    if (pend.kind === 'pick' && active !== 's-load' && active !== 's-swipe') { show('s-load'); autoLoad(); }
     else if (pend.kind === 'ping' && active === 's-setup') {
       store.set(PEND_KEY, null);
       $('pingStatus').innerHTML = '<p class="ok">אם קיצורים נפתח ולא הופיעה שגיאה, הוא מותקן ועובד ✓</p>';
     }
+  }
+  // try to show the photos without a tap (Safari may refuse to read the clipboard without one)
+  async function autoLoad() {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t && t.includes('|') && document.querySelector('.screen.active')?.id === 's-load') loadFromText(t);
+    } catch {}
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(resumePending, 300); });
   window.addEventListener('pageshow', () => setTimeout(resumePending, 300));
