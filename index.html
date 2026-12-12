@@ -251,7 +251,7 @@
   <!-- iPhone: shortcut setup -->
   <section class="screen" id="s-setup">
     <h1>הגדרת קיצור הדרך</h1>
-    <p>עושים את זה פעם אחת בלבד, בלחיצה אחת. דפדפן לא יכול למחוק מהגלריה בעצמו, אז האתר מעביר לקיצור הדרך את רשימת התמונות, וקיצור הדרך מוחק אותן.</p>
+    <p>עושים את זה פעם אחת בלבד, בלחיצה אחת. דפדפן לא יכול למחוק מהגלריה בעצמו, אז קיצור הדרך עושה את זה: הוא פותח את הגלריה, אתה מסמן תמונות, והוא מוחק אותן.</p>
     <div class="card">
       <h2>שלב 1: התקנה</h2>
       <a class="btn" id="installLink" href="Swipeclean.shortcut" download="Swipeclean.shortcut" style="text-decoration:none">⬇️ הורד את קיצור הדרך</a>
@@ -264,7 +264,7 @@
     </div>
     <div class="card">
       <h2>שלב 2: בדיקה</h2>
-      <p class="muted">לחיצה אחת מפעילה את קיצור הדרך בלי למחוק כלום. אם הכול תקין תופיע הודעה "קיצור הדרך מותקן ועובד", ותחזור לכאן.</p>
+      <p class="muted">לחיצה אחת מפעילה את קיצור הדרך: אמורה להיפתח הגלריה של האייפון. לחץ "ביטול" (שום דבר לא יימחק) ותחזור לכאן עם אישור שהכול עובד.</p>
       <div class="muted">שם קיצור הדרך אצלך:</div>
       <input class="field" id="scName" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="btn" id="pingBtn">בדוק שקיצור הדרך עובד</button>
@@ -419,10 +419,18 @@
   if (iPhoneLike) $('optVideos').checked = false;
   const setAccept = () => { $('fileInput').accept = $('optVideos').checked ? 'image/*,video/*' : 'image/*'; };
   $('optVideos').onchange = setAccept; setAccept();
+  if (iPhoneLike) {
+    // Safari's picker re-encodes photos and stamps them with the time they were picked,
+    // so the browser can't tell the iPhone which photo is which. On iPhone the whole
+    // job runs inside the Swipeclean shortcut: native picker, preview, delete.
+    $('pickFiles').querySelector('b').innerHTML = 'למחוק תמונות מהאייפון <span class="tag">מוחק באמת</span>';
+    $('pickFiles').querySelector('small').textContent = 'נפתחת הגלריה של האייפון. מסמנים את התמונות, ואז בוחרים: למחוק את כולן, או לעבור אחת-אחת במסך מלא ולהחליט להשאיר או למחוק. הן עוברות ל"נמחקו לאחרונה".';
+    $('pickAll').style.display = 'none';
+  }
   let appendMode = false;
   const pick = (append) => { appendMode = append; $('fileInput').click(); };
-  $('pickFiles').onclick = () => pick(false);
-  $('pickAll').onclick = () => show('s-all');
+  $('pickFiles').onclick = () => iPhoneLike ? runOnPhone() : pick(false);
+  $('pickAll').onclick = () => iPhoneLike ? runOnPhone() : show('s-all');
   $('allOpen').onclick = () => pick(false);
   $('allBack').onclick = () => show('s-start');
   $('addMore1').onclick = () => pick(true);
@@ -790,7 +798,7 @@
   function shortcutUrl(payload) {
     const back = location.origin + location.pathname;
     const q = 'name=' + encodeURIComponent(scName()) +
-      (payload.length < 30000 ? '&input=text&text=' + encodeURIComponent(payload) : '');
+      (payload && payload.length < 30000 ? '&input=text&text=' + encodeURIComponent(payload) : '');
     if (!canCallback) return 'shortcuts://run-shortcut?' + q;
     return 'shortcuts://x-callback-url/run-shortcut?' + q +
       '&x-success=' + encodeURIComponent(back + '?sc=ok') +
@@ -852,11 +860,14 @@
   }
   $('sentDone').onclick = () => finishDeleted(lastSent.map(it => it.key), lastSent.length, lastSent.reduce((s, it) => s + it.size, 0));
 
+  // iPhone: the shortcut does everything itself
+  function runOnPhone() { launch('', { kind: 'run' }); }
+
   // installation test
   $('pingBtn').onclick = () => {
     $('scName').onchange();
     $('pingStatus').innerHTML = '<p class="muted">פותח את אפליקציית קיצורים…</p>';
-    launch('{"ping":"1"}', { kind: 'ping' });
+    launch('', { kind: 'ping' });
   };
 
   let setupFrom = 's-start';
@@ -877,13 +888,14 @@
         : 'הנה ההודעה מהאייפון. ההחלטות שלך שמורות.';
     $('fixErr').style.display = err ? '' : 'none';
     $('fixErr').textContent = err || '';
-    $('fixRetry').style.display = pend.payload && pend.kind === 'delete' ? '' : 'none';
+    $('fixRetry').style.display = pend.kind === 'run' || (pend.payload && pend.kind === 'delete') ? '' : 'none';
     show('s-fix');
   }
   $('fixInstall').onclick = () => openSetup('s-start');
   $('fixHome').onclick = () => show('s-start');
   $('fixRetry').onclick = () => {
     const pend = store.get(PEND_KEY);
+    if (pend && pend.kind === 'run') return runOnPhone();
     if (!pend || !pend.payload) return show('s-start');
     copyText(pend.payload);
     launch(pend.payload, pend);
@@ -897,13 +909,22 @@
     history.replaceState(null, '', location.pathname);
     const pend = store.get(PEND_KEY) || {};
     if (sc === 'ok') {
-      if (pend.kind === 'ping') {
+      if (pend.kind === 'run') {
+        store.set(PEND_KEY, null);
+        $('doneTitle').textContent = 'סיימת ✓';
+        $('doneSub').textContent = 'התמונות שמחקת עברו ל"נמחקו לאחרונה" באפליקציית התמונות. כדי לפנות את המקום מיד, רוקן שם את "נמחקו לאחרונה".';
+        show('s-done');
+      } else if (pend.kind === 'ping') {
         store.set(PEND_KEY, null);
         openSetup('s-start');
         $('pingStatus').innerHTML = '<p class="ok">✓ קיצור הדרך מותקן ועובד. אפשר להתחיל לנקות!</p>';
       } else if (pend.kind === 'delete') {
         finishDeleted(pend.keys || [], pend.count || 0, pend.bytes || 0);
       }
+    } else if (sc === 'cancel' && pend.kind === 'ping') {
+      store.set(PEND_KEY, null);
+      openSetup('s-start');
+      $('pingStatus').innerHTML = '<p class="ok">✓ קיצור הדרך מותקן ועובד. אפשר להתחיל לנקות!</p>';
     } else if (sc === 'cancel') {
       showFix('', true);
     } else {
