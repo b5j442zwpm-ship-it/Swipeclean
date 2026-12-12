@@ -41,8 +41,9 @@ actions = []
 # Two modes, chosen by the JSON the web page sends:
 #
 # {"load": "1", "from", "to"}  Find Photos taken in that period (newest first, images
-#                only, up to BATCH), then for each photo: its Date Taken from the library + a small JPEG,
-#                copied to the clipboard as "yyyy-MM-dd HH:mm:ss|<base64>#...".
+#                only, up to BATCH), then for each photo: its Date Taken from the library, its file
+#                name (IMG_1234) and a small JPEG, copied to the clipboard as
+#                "yyyy-MM-dd HH:mm:ss|<name>|<base64>#...".
 #                The page reads that, and you swipe in the page.
 #                (Photos picked in Safari itself are re-encoded and stamped with the
 #                time they were picked, so the page can't identify them on its own.)
@@ -127,7 +128,7 @@ actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode
 # video: date only, no preview (sending the video itself would be far too slow)
 tv_u = uid()
 actions.append(action("gettext", UUID=tv_u, WFTextActionText={
-    "Value": {"string": "\ufffc|V", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date")}},
+    "Value": {"string": "\ufffc|\ufffc|V", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Item", "Name")}},
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tv_u, "Text"))))
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
@@ -141,7 +142,7 @@ actions.append(action("base64encode", UUID=b_u, WFInput=att(out(c_u, "Converted 
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
 t_u = uid()
 actions.append(action("gettext", UUID=t_u, WFTextActionText={
-    "Value": {"string": "\ufffc|\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": out(b_u, "Base64 Encoded")}},
+    "Value": {"string": "\ufffc|\ufffc|\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Item", "Name"), "{4, 1}": out(b_u, "Base64 Encoded")}},
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(t_u, "Text"))))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=vid_g, WFControlFlowMode=2))
@@ -180,11 +181,14 @@ actions.append(action("format.date", UUID=fmt_u, WFDateFormatStyle="Custom",
                       WFDateFormat="yyyy-MM-dd HH:mm:ss",
                       WFDate=tokstr(var("Repeat Item", "Date Taken"))))
 
-# Is this photo one of the marked ones? Look its Date Taken up in "tdict"
-# ({"yyyy-MM-dd HH:mm:ss": "1", ...}) and check "has any value". (An If "contains"
+# Is this photo one of the marked ones? Look "<Date Taken>|<file name>" up in "tdict"
+# ({"yyyy-MM-dd HH:mm:ss|IMG_1234": "1", ...}). Date + name, not date alone: imported or
+# saved photos often share one Date Taken, so the date alone can't tell them apart. and check "has any value". (An If "contains"
 # with a text value came through import without its value on iOS 26.)
 lk_u = uid()
-actions.append(action("getvalueforkey", UUID=lk_u, WFDictionaryKey=tokstr(out(fmt_u, "Formatted Date")),
+actions.append(action("getvalueforkey", UUID=lk_u, WFDictionaryKey={
+    "Value": {"string": "\ufffc|\ufffc", "attachmentsByRange": {"{0, 1}": out(fmt_u, "Formatted Date"), "{2, 1}": var("Repeat Item", "Name")}},
+    "WFSerializationType": "WFTextTokenString"},
                       WFInput=att(var("TDict"))))
 if_g = uid()
 actions.append(action("conditional", GroupingIdentifier=if_g, WFControlFlowMode=0, WFCondition=100,

@@ -764,7 +764,7 @@
     $('phoneDelBtn').textContent = `כן, מחק ${list.length} תמונות מהאייפון`;
     $('phoneDelBtn').disabled = !list.length;
     $('manualBox').style.display = manual.length ? 'flex' : 'none';
-    $('manualNote').innerHTML = `<b>${manual.length} קבצים יצטרכו מחיקה ידנית</b> (סרטונים, או תמונות בלי זמן צילום, או תמונה שצולמה באותה שנייה בדיוק כמו תמונה ששמרת). הנה הרשימה שלהם:`;
+    $('manualNote').innerHTML = `<b>${manual.length} קבצים יצטרכו מחיקה ידנית</b> (קבצים שהאייפון לא נותן לזהות בוודאות, למשל עם אותו שם ואותו זמן כמו תמונה ששמרת). הנה הרשימה שלהם:`;
     $('names').textContent = manual.slice().sort((a, b) => a.date - b.date)
       .map(it => `${it.name}   ${new Date(it.date).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}`).join('\n');
   }
@@ -837,9 +837,12 @@
 
   function phonePlan() {
     const del = items.filter(it => S.dec[it.key] === 'd');
-    const keptTimes = new Set(items.filter(it => S.dec[it.key] !== 'd' && it.taken).map(it => it.taken));
+    // a photo is identified by Date Taken + file name (id), so photos that share
+    // a Date Taken (imported / saved ones) can still be told apart
+    const idOf = (it) => it.id || it.taken;
+    const keptIds = new Set(items.filter(it => S.dec[it.key] !== 'd' && it.taken).map(idOf));
     const list = [], manual = [];
-    for (const it of del) (it.taken && !keptTimes.has(it.taken) ? list : manual).push(it);
+    for (const it of del) (it.taken && !keptIds.has(idOf(it)) ? list : manual).push(it);
     return { list, manual };
   }
   let lastPayload = '', lastSent = [];
@@ -886,7 +889,7 @@
     const { list } = phonePlan();
     if (!list.length) return;
     if (!confirm(`למחוק ${list.length} תמונות מהאייפון?\nהן יעברו ל"נמחקו לאחרונה" ל-30 יום.`)) return;
-    const times = [...new Set(list.map(it => it.taken))].sort();
+    const times = [...new Set(list.map(it => it.id || it.taken))].sort();
     const ms = list.map(it => it.date);
     // short search windows around the marked photos, so the shortcut only checks those
     // Shortcuts drops the seconds when it uses these as search bounds, so each window
@@ -968,19 +971,24 @@
       const i = rec.indexOf('|');
       if (i < 0) continue;
       const taken = rec.slice(0, i).trim();
+      // new shortcut: "date|name|data", old one: "date|data"
+      let rest = rec.slice(i + 1), fname = '';
+      const j = rest.indexOf('|');
+      if (j >= 0) { fname = rest.slice(0, j).trim(); rest = rest.slice(j + 1); }
+      const id = fname ? taken + '|' + fname : taken;
       const m = taken.match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)$/);
       if (!m) continue;
       const [y, mo, d, h, mi, se] = m.slice(1).map(Number);
       const date = new Date(y, mo - 1, d, h, mi, se).getTime();
-      if (rec.slice(i + 1).trim() === 'V') {   // video: date only, no preview
-        list.push({ name: fmtDate(date), path: '🎬 ' + fmtDate(date), size: 0, date, taken, kind: 'video', file: null });
+      if (rest.trim() === 'V') {   // video: date only, no preview
+        list.push({ name: fmtDate(date), path: '🎬 ' + fmtDate(date), size: 0, date, taken, id, kind: 'video', file: null });
         continue;
       }
       let bin;
-      try { bin = atob(rec.slice(i + 1).replace(/[^A-Za-z0-9+/=]/g, '')); } catch { continue; }
+      try { bin = atob(rest.replace(/[^A-Za-z0-9+/=]/g, '')); } catch { continue; }
       const bytes = new Uint8Array(bin.length);
       for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-      list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, kind: 'image', file: new Blob([bytes], { type: 'image/jpeg' }) });
+      list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, id, kind: 'image', file: new Blob([bytes], { type: 'image/jpeg' }) });
     }
     // Batches go newest → oldest, like the Photos app. Shortcuts ignores the seconds of the
     // "to" bound, so each batch asks up to a minute past where the last one ended and we
@@ -1021,7 +1029,7 @@
     }
     list.sort((a, b) => b.date - a.date);
     const seen = {};
-    list.forEach(it => { seen[it.taken] = (seen[it.taken] || 0) + 1; it.path = it.taken + '#' + seen[it.taken]; });
+    list.forEach(it => { seen[it.id] = (seen[it.id] || 0) + 1; it.path = it.id + '#' + seen[it.id]; });
     mode = 'phone';
     $('hdr').textContent = '';
     begin(list);
