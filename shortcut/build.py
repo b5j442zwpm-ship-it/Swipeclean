@@ -54,7 +54,7 @@ actions = []
 dict_u = uid()
 actions.append(action("detect.dictionary", UUID=dict_u, WFInput=att({"Type": "ExtensionInput"})))
 
-BATCH = 200  # photos per load; the page asks for the next batch after the last one
+BATCH = 40  # photos per load; the page asks for the next batch after the last one
 
 load_u = uid()
 actions.append(action("getvalueforkey", UUID=load_u, WFDictionaryKey="load", WFInput=att(out(dict_u, "Dictionary"))))
@@ -106,7 +106,7 @@ f_u = uid()
 actions.append(action("format.date", UUID=f_u, WFDateFormatStyle="Custom", WFDateFormat="yyyy-MM-dd HH:mm:ss",
                       WFDate=tokstr(var("Repeat Item", "Date Taken"))))
 r_u = uid()
-actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="500"))
+actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="400"))
 c_u = uid()
 actions.append(action("image.convert", UUID=c_u, WFInput=att(out(r_u, "Resized Image")), WFImageFormat="JPEG",
                       WFImageCompressionQuality=0.5, WFImagePreserveMetadata=False))
