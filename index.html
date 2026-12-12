@@ -236,7 +236,7 @@
   <!-- iPhone: choose a period -->
   <section class="screen" id="s-range">
     <h1>איזו תקופה לנקות?</h1>
-    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 40 בכל פעם, מהישנה לחדשה. מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
+    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 40 בכל פעם, לפי הסדר של הגלריה (מהחדשה לישנה). מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
     <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך 20–40 שניות (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. כשהעיגול נעצר: אם פתחת את האתר מהאייקון במסך הבית, לחץ על <b>◀ Swipeclean</b> בפינה השמאלית העליונה כדי לחזור לכאן. בספארי היא חוזרת לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
     <div class="note"><b>פעם אחת לפני הכול:</b> <b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה האייפון עוצר עם ההודעה "trying to share 40 Photos items, which is not allowed".</div>
     <div class="seg" id="rangePresets">
@@ -549,7 +549,8 @@
   function begin(list) {
     if (!list.length) { show('s-start'); showErr('לא נמצאו תמונות' + ($('optVideos').checked ? ' או סרטונים' : '') + '.'); return; }
     list.forEach(it => it.key = it.path + '|' + it.size + '|' + it.date);
-    if (order === 'old') list.sort((a, b) => a.date - b.date);
+    if (mode === 'phone') {}   // keep gallery order (newest first)
+    else if (order === 'old') list.sort((a, b) => a.date - b.date);
     else if (order === 'new') list.sort((a, b) => b.date - a.date);
     else if (order === 'big') list.sort((a, b) => b.size - a.size);
     else for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
@@ -956,7 +957,7 @@
   function launchLoad() {
     const r = store.get(RANGE_KEY);
     if (!r) return openRange();
-    launch(JSON.stringify({ load: '1', from: r.next || r.from, to: r.to }), { kind: 'pick', range: r });
+    launch(JSON.stringify({ load: '1', from: r.from, to: r.next || r.to }), { kind: 'pick', range: r });
   }
   const launchPick = launchLoad;
   const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
@@ -981,25 +982,44 @@
       for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
       list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, kind: 'image', file: new Blob([bytes], { type: 'image/jpeg' }) });
     }
-    if (!list.length && !/^start\b/.test(String(t || '').trim())) {
+    // Batches go newest → oldest, like the Photos app. Shortcuts ignores the seconds of the
+    // "to" bound, so each batch asks up to a minute past where the last one ended and we
+    // drop here everything not strictly older than what was already shown (no repeats).
+    const r0 = store.get(RANGE_KEY);
+    const rawN = list.length, rawMin = rawN ? Math.min(...list.map(it => it.date)) : 0;
+    if (r0 && r0.cursor) for (let k = list.length - 1; k >= 0; k--) if (list[k].date >= r0.cursor) list.splice(k, 1);
+    if (!list.length && rawN >= BATCH && r0) {
+      // a whole batch inside the overlap minute: step past it
+      r0.cursor = rawMin; r0.next = fmtStamp(rawMin - 1000); store.set(RANGE_KEY, r0);
+      showErr('לחץ "המשך" כדי לטעון את התמונות הבאות.');
+      show('s-done'); $('doneTitle').textContent = 'ממשיכים'; $('doneSub').textContent = ''; $('nextBatch2').style.display = '';
+      return;
+    }
+    if (!rawN && !/^start\b/.test(String(t || '').trim())) {
       showErr('התמונות עוד לא מוכנות. חכה שקיצורים יסיים (העיגול נעצר), חזור לכאן ולחץ שוב.');
       return;
     }
     if (!list.length) {
-      const r = store.get(RANGE_KEY);
-      if (r && r.next) { delete r.next; store.set(RANGE_KEY, r); }
-      openRange();
-      showErr('לא נמצאו תמונות בתקופה הזו. נסה תקופה אחרת.');
+      const wasPaging = !!(r0 && r0.cursor);
+      if (r0) { delete r0.next; delete r0.cursor; store.set(RANGE_KEY, r0); }
+      store.set(PEND_KEY, null);
+      if (wasPaging) {
+        $('doneTitle').textContent = 'סיימת את כל התקופה ✓';
+        $('doneSub').textContent = 'אין עוד תמונות בתקופה שבחרת.';
+        $('nextBatch2').style.display = 'none';
+        show('s-done');
+      } else { openRange(); showErr('לא נמצאו תמונות בתקופה הזו. נסה תקופה אחרת.'); }
       return;
     }
     store.set(PEND_KEY, null);
     // remember where the next batch starts
     const r = store.get(RANGE_KEY);
     if (r) {
-      if (list.length >= BATCH) r.next = fmtStamp(Math.max(...list.map(it => it.date)) + 1000);
-      else delete r.next;
+      if (rawN >= BATCH) { r.cursor = Math.min(...list.map(it => it.date)); r.next = fmtStamp(r.cursor + 60000); }
+      else { delete r.next; delete r.cursor; }
       store.set(RANGE_KEY, r);
     }
+    list.sort((a, b) => b.date - a.date);
     const seen = {};
     list.forEach(it => { seen[it.taken] = (seen[it.taken] || 0) + 1; it.path = it.taken + '#' + seen[it.taken]; });
     mode = 'phone';
