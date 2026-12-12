@@ -127,6 +127,13 @@
     <h1 class="center">מנקים את הגלריה בהחלקה</h1>
     <p class="center">מחליקים ימינה על מה שנשאר ושמאלה על מה שנמחק. בסוף רואים את כל מה שסימנת, מתקנים אם צריך, ומוחקים בבת אחת.</p>
 
+    <div class="card" id="projCard" style="display:none">
+      <h2>🧹 הניקוי שלך</h2>
+      <p class="muted" id="projInfo" style="margin:0"></p>
+      <button class="btn" id="projGo">המשך מאיפה שעצרתי</button>
+      <button class="btn ghost" id="projNew">להתחיל תקופה חדשה</button>
+    </div>
+
     <div class="card">
       <h2>מאיפה התמונות?</h2>
       <button class="source" id="pickFolder">
@@ -385,7 +392,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} }
   };
-  function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); hideErr(); }
+  function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); hideErr(); if (id === 's-start') try { showProject(); } catch {} }
   function loading(t) { $('loadingText').textContent = t || 'טוען…'; show('s-loading'); }
   function showErr(m) { const e = $('err'); e.textContent = m; e.classList.add('show'); }
   function hideErr() { $('err').classList.remove('show'); }
@@ -937,6 +944,7 @@
     $('doneTitle').textContent = `${count} תמונות נמחקו מהאייפון`;
     $('doneSub').textContent = `${bytes ? `פינית בערך ${fmtSize(bytes)}. ` : ''}כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
     if (S) releaseExcept(new Set());
+    if (mode === 'phone') closeBatch(count);
     $('nextBatch2').style.display = hasNext() ? '' : 'none';
     show('s-done');
   }
@@ -981,7 +989,38 @@
   }
   const launchPick = launchLoad;
   const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
-  $('nextBatch1').onclick = $('nextBatch2').onclick = launchLoad;
+  // the cleaning "project": where you are in the gallery, kept between visits
+  function closeBatch(deleted) {
+    const r = store.get(RANGE_KEY);
+    if (!r) return;
+    if (r.cur) { delete r.cur; r.reached = r.cursor || r.reached; if (!r.next) r.finished = true; }
+    r.deleted = (r.deleted || 0) + (deleted || 0);
+    store.set(RANGE_KEY, r);
+  }
+  function resumeProject() {
+    const r = store.get(RANGE_KEY);
+    if (!r) return openRange();
+    if (r.cur) {   // reload the batch you were in the middle of
+      r.next = r.cur.to;
+      if (r.cur.cursor) r.cursor = r.cur.cursor; else delete r.cursor;
+      delete r.cur; store.set(RANGE_KEY, r);
+    }
+    launchLoad();
+  }
+  function showProject() {
+    const r = store.get(RANGE_KEY);
+    const on = iPhoneLike && r && !r.finished && (r.cur || r.next);
+    $('projCard').style.display = on ? '' : 'none';
+    if (!on) return;
+    const day = (s) => s ? s.split('-').reverse().join('.') : '';
+    $('projInfo').innerHTML = `תקופה: ${esc(day(r.fromDay))} – ${esc(day(r.toDay))}<br>`
+      + (r.reached ? `הגעת עד: <b>${esc(fmtDate(r.reached))}</b>` : '')
+      + (r.deleted ? `<br>נמחקו עד עכשיו: <b>${r.deleted}</b>` : '');
+  }
+  $('projGo').onclick = resumeProject;
+  $('projNew').onclick = openRange;
+  showProject();
+  $('nextBatch1').onclick = $('nextBatch2').onclick = () => { closeBatch(0); launchLoad(); };
   function loadFromText(t) {
     const list = [];
     let lastDate = 0;
@@ -1051,6 +1090,10 @@
     // remember where the next batch starts
     const r = store.get(RANGE_KEY);
     if (r) {
+      // this batch is "in progress" until it is deleted or skipped: "continue" reloads it
+      r.cur = { to: ((store.get('swc_batchq') || {}).to) || r.next || r.to, cursor: r.cursor || null };
+      r.reached = Math.max(...list.map(it => it.date));
+      delete r.finished;
       if (rawN >= BATCH) { r.cursor = Math.min(...list.map(it => it.date)); r.next = fmtStamp(r.cursor + 60000); }
       else { delete r.next; delete r.cursor; }
       store.set(RANGE_KEY, r);
