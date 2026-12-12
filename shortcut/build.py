@@ -57,40 +57,66 @@ actions.append(action("alert", WFAlertActionTitle="Swipeclean ✓", WFAlertActio
                       WFAlertActionMessage="קיצור הדרך מותקן ועובד. אפשר לחזור לאתר."))
 actions.append(action("conditional", GroupingIdentifier=ping_g, WFControlFlowMode=1))
 
-for key, name in (("from", "From"), ("to", "To"), ("times", "Times")):
+for key, name in (("from", "From"), ("to", "To"), ("times", "Times"), ("ranges", "Ranges")):
     u = uid()
     actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
     src = out(u, "Dictionary Value")
-    if name != "Times":
+    if name in ("From", "To"):
         d = uid()
         actions.append(action("detect.date", UUID=d, WFInput=att(src)))
         src = out(d, "Dates")
     actions.append(action("setvariable", WFVariableName=name, WFInput=att(src)))
 
-find_u = uid()
-actions.append(action(
-    "filter.photos",
-    UUID=find_u,
-    WFContentItemLimitEnabled=False,
-    WFContentItemFilter={
-        "Value": {
-            "WFActionParameterFilterPrefix": 1,
-            "WFContentPredicateBoundedDate": False,
-            "WFActionParameterFilterTemplates": [{
-                "Bounded": True,
-                "Operator": 1003,
-                "Property": "Date Taken",
-                "Removable": True,
-                "Values": {"Date": tokstr(var("From")), "AnotherDate": tokstr(var("To")), "Unit": 4},
-            }],
+
+def find_between(a, b):
+    """Find Photos whose Date Taken is between variables a and b."""
+    u = uid()
+    actions.append(action(
+        "filter.photos",
+        UUID=u,
+        WFContentItemLimitEnabled=False,
+        WFContentItemFilter={
+            "Value": {
+                "WFActionParameterFilterPrefix": 1,
+                "WFContentPredicateBoundedDate": False,
+                "WFActionParameterFilterTemplates": [{
+                    "Bounded": True,
+                    "Operator": 1003,
+                    "Property": "Date Taken",
+                    "Removable": True,
+                    "Values": {"Date": tokstr(var(a)), "AnotherDate": tokstr(var(b)), "Unit": 4},
+                }],
+            },
+            "WFSerializationType": "WFContentPredicateTableTemplate",
         },
-        "WFSerializationType": "WFContentPredicateTableTemplate",
-    },
-))
+    ))
+    return u
+
+
+# The page sends "ranges": short windows around the marked photos ("from~to|from~to").
+# Searching only those windows keeps the loop below small, instead of walking every
+# photo between the oldest and newest marked one (which froze with many photos).
+sp_u = uid()
+actions.append(action("text.split", UUID=sp_u, WFTextSeparator="Custom", WFTextCustomSeparator="|",
+                      text=tokstr(var("Ranges"))))
+rr_g = uid()
+actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rr_g, WFControlFlowMode=0,
+                      WFInput=att(out(sp_u, "Split Text"))))
+ab_u = uid()
+actions.append(action("text.split", UUID=ab_u, WFTextSeparator="Custom", WFTextCustomSeparator="~",
+                      text=tokstr(var("Repeat Item"))))
+for which, name in (("First Item", "RFrom"), ("Last Item", "RTo")):
+    g = uid(); d = uid()
+    actions.append(action("getitemfromlist", UUID=g, WFItemSpecifier=which, WFInput=att(out(ab_u, "Split Text"))))
+    actions.append(action("detect.date", UUID=d, WFInput=att(out(g, "Item from List"))))
+    actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(d, "Dates"))))
+f_u = find_between("RFrom", "RTo")
+actions.append(action("appendvariable", WFVariableName="Cand", WFInput=att(out(f_u, "Photos"))))
+actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rr_g, WFControlFlowMode=2))
 
 rep_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=0,
-                      WFInput=att(out(find_u, "Photos"))))
+                      WFInput=att(var("Cand"))))
 
 fmt_u = uid()
 actions.append(action("format.date", UUID=fmt_u, WFDateFormatStyle="Custom",
@@ -108,12 +134,12 @@ actions.append(action("conditional", UUID=uid(), GroupingIdentifier=if_g, WFCont
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=2))
 
 c1 = uid(); c2 = uid()
-actions.append(action("count", UUID=c1, WFCountType="Items", Input=att(out(find_u, "Photos"))))
+actions.append(action("count", UUID=c1, WFCountType="Items", Input=att(var("Cand"))))
 actions.append(action("count", UUID=c2, WFCountType="Items", Input=att(var("ToDelete"))))
 actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCancelButtonShown=True,
-    WFAlertActionMessage={"Value": {"string": "נמצאו \ufffc תמונות בטווח \ufffc עד \ufffc.\nמתוכן \ufffc תואמות למה שסימנת ויימחקו.",
+    WFAlertActionMessage={"Value": {"string": "נבדקו \ufffc תמונות בין \ufffc ל-\ufffc.\nמתוכן \ufffc תואמות למה שסימנת ויימחקו.",
         "attachmentsByRange": dict(zip(
-            ["{%d, 1}" % i for i, ch in enumerate("נמצאו \ufffc תמונות בטווח \ufffc עד \ufffc.\nמתוכן \ufffc תואמות למה שסימנת ויימחקו.") if ch == "\ufffc"],
+            ["{%d, 1}" % i for i, ch in enumerate("נבדקו \ufffc תמונות בין \ufffc ל-\ufffc.\nמתוכן \ufffc תואמות למה שסימנת ויימחקו.") if ch == "\ufffc"],
             [out(c1, "Count"), var("From"), var("To"), out(c2, "Count")]))},
         "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("deletephotos", photos=att(var("ToDelete"))))
