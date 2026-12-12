@@ -105,6 +105,37 @@
   .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:3px}
   .seg button{flex:1;border:none;background:none;color:var(--muted);font:inherit;font-size:14px;padding:8px;border-radius:999px;cursor:pointer}
   .seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+
+  /* iPhone app look: big, simple, no explanations */
+  .ios .desk{display:none !important}
+  body:not(.ios) .ios-only{display:none !important}
+  .hero{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0 4px}
+  .hero .logoBig{font-size:40px;font-weight:800;letter-spacing:-1px}
+  .hero .logoBig span{color:var(--red)}
+  .proj{background:linear-gradient(160deg,#1b2a20,#17191e 60%);border:1px solid #24432f}
+  .proj .nums{display:flex;gap:10px}
+  .proj .nums div{flex:1;background:rgba(0,0,0,.25);border-radius:14px;padding:10px;text-align:center}
+  .proj .nums b{display:block;font-size:20px;color:var(--text)}
+  .proj .nums span{font-size:12px;color:var(--muted)}
+  .btn.xl{padding:18px 22px;font-size:18px;border-radius:18px}
+  .tools{display:flex;gap:10px}
+  .tool{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
+  .tool .ic{font-size:24px}
+  .tool:active{transform:scale(.97)}
+  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .chips button{padding:16px 6px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+  .chips button.on{border-color:var(--green);background:#16261c;color:var(--green)}
+  .dates{display:flex;gap:10px}
+  .dates label{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+  .dates .field{min-width:0;width:100%;-webkit-appearance:none;appearance:none;padding:12px 10px;font-size:15px}
+  #batchSeg button{padding:12px;font-size:16px;font-weight:600}
+  #batchSeg button.on{background:var(--green);color:#06210f}
+  .lbl{font-size:13px;color:var(--muted);font-weight:500;margin-bottom:-6px}
+  .ios .round{width:76px;height:76px;font-size:32px}
+  .ios .round.small{width:54px;height:54px;font-size:22px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:12px 18px;border-radius:999px;font-size:14px;z-index:50;opacity:0;transition:opacity .25s;pointer-events:none}
+  .toast.show{opacity:1}
+  button:focus-visible,a:focus-visible{outline:3px solid var(--green);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -115,6 +146,7 @@
 
 <main>
   <div class="err" id="err"></div>
+  <div class="toast" id="toast" role="status"></div>
 
   <!-- 1. Pick source -->
   <section class="screen active" id="s-start">
@@ -123,18 +155,26 @@
       <a class="btn" id="safariLink" target="_blank" rel="noopener" href="https://b5j442zwpm-ship-it.github.io/Swipeclean/" style="text-decoration:none">פתח בספארי</a>
       <small>אם זה נפתח שוב בתוך האפליקציה: לחץ על <b>⋯</b> או על סמל השיתוף ובחר <b>פתח בספארי</b>, או העתק לספארי: <span dir="ltr">b5j442zwpm-ship-it.github.io/Swipeclean</span></small>
     </div>
-    <div class="big" style="margin-top:8px">🧹</div>
-    <h1 class="center">מנקים את הגלריה בהחלקה</h1>
-    <p class="center">מחליקים ימינה על מה שנשאר ושמאלה על מה שנמחק. בסוף רואים את כל מה שסימנת, מתקנים אם צריך, ומוחקים בבת אחת.</p>
-
-    <div class="card" id="projCard" style="display:none">
-      <h2>🧹 הניקוי שלך</h2>
-      <p class="muted" id="projInfo" style="margin:0"></p>
-      <button class="btn" id="projGo">המשך מאיפה שעצרתי</button>
-      <button class="btn ghost" id="projNew">להתחיל תקופה חדשה</button>
+    <div class="hero ios-only"><div class="big">🧹</div><h1 class="center" style="margin:0">מנקים את הגלריה</h1></div>
+    <div class="desk">
+      <div class="big" style="margin-top:8px">🧹</div>
+      <h1 class="center">מנקים את הגלריה בהחלקה</h1>
+      <p class="center">מחליקים ימינה על מה שנשאר ושמאלה על מה שנמחק. בסוף רואים את כל מה שסימנת, מתקנים אם צריך, ומוחקים בבת אחת.</p>
     </div>
 
-    <div class="card">
+    <div class="card proj" id="projCard" style="display:none">
+      <h2>הניקוי שלך</h2>
+      <div id="projInfo"></div>
+      <button class="btn xl" id="projGo">המשך מאיפה שעצרתי</button>
+    </div>
+
+    <button class="btn xl ios-only" id="startIos">🧹 ניקוי חדש</button>
+    <div class="tools ios-only">
+      <button class="tool" id="resetSwipes"><span class="ic">↺</span>אפס החלקות</button>
+      <button class="tool" id="howShortcut3"><span class="ic">⚙️</span>קיצור הדרך</button>
+    </div>
+
+    <div class="card desk">
       <h2>מאיפה התמונות?</h2>
       <button class="source" id="pickFolder">
         <span class="ic">📁</span>
@@ -155,7 +195,7 @@
       <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden>
     </div>
 
-    <div class="card">
+    <div class="card desk">
       <label class="toggle"><input type="checkbox" id="optVideos" checked> לכלול גם סרטונים</label>
       <label class="toggle"><input type="checkbox" id="optSub"> לכלול תת־תיקיות</label>
       <div>
@@ -168,7 +208,7 @@
         </div>
       </div>
     </div>
-    <p class="muted center" id="folderNote"></p>
+    <p class="muted center desk" id="folderNote"></p>
   </section>
 
   <!-- 2. Swipe -->
@@ -177,15 +217,15 @@
     <div class="bar"><i id="progBar"></i></div>
     <div class="deck" id="deck"></div>
     <div class="actions" dir="ltr">
-      <button class="round del" id="delBtn" title="למחוק (חץ שמאלה)">🗑</button>
-      <button class="round small" id="undoBtn" title="בטל (Backspace)">↶</button>
-      <button class="round keep" id="keepBtn" title="לשמור (חץ ימינה)">♥</button>
+      <button class="round del" id="delBtn" title="למחוק (חץ שמאלה)" aria-label="למחוק">🗑</button>
+      <button class="round small" id="undoBtn" title="בטל (Backspace)" aria-label="ביטול">↶</button>
+      <button class="round keep" id="keepBtn" title="לשמור (חץ ימינה)" aria-label="להשאיר">♥</button>
     </div>
     <div class="row">
       <button class="btn ghost" id="addMore1">➕ עוד תמונות</button>
       <button class="btn ghost" id="finishEarly">סיימתי – לסיכום</button>
     </div>
-    <div class="hint">ימינה = נשאר · שמאלה = נמחק · במחשב: חצים ו־Backspace</div>
+    <div class="hint desk">ימינה = נשאר · שמאלה = נמחק · במחשב: חצים ו־Backspace</div>
   </section>
 
   <!-- 3. Review -->
@@ -207,13 +247,13 @@
     <div id="filesActions" class="card">
       <button class="btn ghost" id="nextBatch1" style="display:none">דלג לתמונות הבאות (בלי למחוק)</button>
       <button class="btn danger" id="phoneDelBtn">כן, מחק מהאייפון</button>
-      <p class="muted">התמונות יעברו ל"נמחקו לאחרונה" באפליקציית התמונות, ואפשר לשחזר אותן משם במשך 30 יום.</p>
+      <p class="muted desk">התמונות יעברו ל"נמחקו לאחרונה" באפליקציית התמונות, ואפשר לשחזר אותן משם במשך 30 יום.</p>
       <div id="manualBox" style="display:none;flex-direction:column;gap:10px">
         <div class="note" id="manualNote"></div>
         <div class="names" id="names"></div>
         <button class="btn ghost" id="copyNames">העתק רשימה</button>
       </div>
-      <button class="linkbtn" id="howShortcut2" style="align-self:flex-start">עוד לא התקנת את קיצור הדרך? לחץ כאן</button>
+      <button class="linkbtn desk" id="howShortcut2" style="align-self:flex-start">עוד לא התקנת את קיצור הדרך? לחץ כאן</button>
     </div>
 
     <div class="row">
@@ -243,26 +283,24 @@
 
   <!-- iPhone: choose a period -->
   <section class="screen" id="s-range">
-    <h1>איזו תקופה לנקות?</h1>
-    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, כמה שבחרת בכל פעם (40, 80 או 120), לפי הסדר של הגלריה (מהחדשה לישנה). מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
-    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת לבד ועובדת בערך חצי דקה ל-40 תמונות, דקה ל-80 ודקה וחצי ל-120 (על Swipeclean מסתובב עיגול). אי אפשר להריץ אותה ברקע, זו מגבלה של האייפון. לא לסגור אותה. כשהיא מסיימת היא מחזירה אותך לכאן לבד והתמונות מופיעות. בפעם הראשונה היא תשאל אם לתת גישה לתמונות ואם לפתוח את Swipeclean: לאשר תמיד. אם היא לא חזרה לבד, לחץ על <b>◀ Swipeclean</b> בפינה השמאלית העליונה.</div>
-    <div class="note"><b>פעם אחת לפני הכול:</b> <b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה האייפון עוצר עם ההודעה "trying to share … Photos items, which is not allowed".</div>
-    <label class="muted" style="display:block;margin:4px 0 6px">כמה תמונות בכל טעינה?</label>
-    <div class="seg" id="batchSeg" style="margin-bottom:12px">
-      <button data-n="40">40 · מהיר</button>
-      <button data-n="80">80</button>
-      <button data-n="120">120 · הכי הרבה</button>
-    </div>
-    <div class="seg" id="rangePresets">
+    <h1>מה מנקים?</h1>
+    <div class="chips" id="rangePresets">
+      <button data-p="month">חודש אחרון</button>
+      <button data-p="year">שנה אחרונה</button>
       <button data-p="all">כל הגלריה</button>
-      <button data-p="year">השנה האחרונה</button>
-      <button data-p="month">החודש האחרון</button>
     </div>
-    <div class="card">
-      <label class="muted">מתאריך <input type="date" class="field" id="rFrom"></label>
-      <label class="muted">עד תאריך <input type="date" class="field" id="rTo"></label>
+    <div class="dates">
+      <label>מ־<input type="date" class="field" id="rFrom"></label>
+      <label>עד<input type="date" class="field" id="rTo"></label>
     </div>
-    <button class="btn" id="rangeGo">טען תמונות</button>
+    <div class="lbl">תמונות בכל טעינה</div>
+    <div class="seg" id="batchSeg">
+      <button data-n="40">40</button>
+      <button data-n="80">80</button>
+      <button data-n="120">120</button>
+    </div>
+    <div style="flex:1"></div>
+    <button class="btn xl" id="rangeGo">טען תמונות</button>
     <button class="btn ghost" id="rangeBack">חזרה</button>
   </section>
 
@@ -271,12 +309,11 @@
     <div style="flex:1"></div>
     <div class="big">🖼</div>
     <h1 class="center">התמונות מוכנות</h1>
-    <p class="center">לחץ על הכפתור. אם Safari מציג בועה "הדבק" (Paste), לחץ עליה.</p>
-    <button class="btn" id="loadBtn">טען את התמונות ומתחילים להחליק</button>
+    <button class="btn xl" id="loadBtn">להתחיל להחליק</button>
     <details class="muted"><summary>לא נטען? הדבק ידנית</summary>
       <textarea id="loadBox" dir="ltr" placeholder="לחיצה ארוכה ← הדבק" style="width:100%;height:90px;margin-top:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;font-size:11px"></textarea>
     </details>
-    <button class="btn ghost" id="loadAgain">לבחור תמונות מחדש</button>
+    <button class="btn ghost" id="loadAgain">חזרה</button>
     <div style="flex:1"></div>
   </section>
 
@@ -286,7 +323,7 @@
     <div class="big">📲</div>
     <h1 class="center">עכשיו באפליקציית קיצורים</h1>
     <p class="center" id="sentSub"></p>
-    <div class="note">אם קיצורים לא נפתח: פתח אותו לבד והרץ את <b>Swipeclean</b>. הרשימה כבר הועתקה ללוח, וקיצור הדרך יקרא אותה משם.</div>
+    <div class="note desk">אם קיצורים לא נפתח: פתח אותו לבד והרץ את <b>Swipeclean</b>. הרשימה כבר הועתקה ללוח, וקיצור הדרך יקרא אותה משם.</div>
     <details class="muted"><summary>הלוח לא עובד? העתק מכאן ידנית</summary>
       <textarea id="payloadBox" readonly dir="ltr" style="width:100%;height:90px;margin-top:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;font-size:11px" onclick="this.select()"></textarea>
     </details>
@@ -299,7 +336,6 @@
   <!-- iPhone: shortcut setup -->
   <section class="screen" id="s-setup">
     <h1>הגדרת קיצור הדרך</h1>
-    <p>עושים את זה פעם אחת בלבד, בלחיצה אחת. דפדפן לא יכול למחוק מהגלריה בעצמו, אז קיצור הדרך עושה את זה: הוא פותח את הגלריה, אתה מסמן תמונות, והוא מוחק אותן.</p>
     <div class="card">
       <h2>שלב 1: התקנה</h2>
       <a class="btn" id="installLink" href="Swipeclean.shortcut" download="Swipeclean.shortcut" style="text-decoration:none">⬇️ הורד את קיצור הדרך</a>
@@ -322,30 +358,6 @@
       <button class="btn" id="pingBtn">בדוק שקיצור הדרך עובד</button>
       <div id="pingStatus"></div>
     </div>
-    <details class="muted"><summary>בונוס: קיצור דרך שעובר על הגלריה לפי שנה וחודש (בלי לבחור תמונות)</summary>
-      <div class="card" style="margin-top:10px">
-        <a class="btn ghost" id="galleryLink" href="Swipeclean-Gallery.shortcut" download="Swipeclean-Gallery.shortcut" style="text-decoration:none">⬇️ הורד את Swipeclean Gallery</a>
-        <p class="muted">מריצים אותו מאפליקציית קיצורים: בוחרים שנה, חודש, ועל כל תמונה בוחרים להשאיר או למחוק. בסוף הוא מוחק את מה שסימנת.</p>
-      </div>
-    </details>
-    <details class="muted"><summary>הקובץ לא נפתח? בנייה ידנית</summary>
-    <div class="card" style="margin-top:10px">
-      <ol class="steps">
-        <li>פתח את אפליקציית <b>קיצורים</b> (Shortcuts), לחץ <b>+</b> וקרא לקיצור הדרך בדיוק <b dir="ltr">Swipeclean</b>.</li>
-        <li>הוסף את הפעולה <b>Get Dictionary from Input</b> (קבל מילון מהקלט). למעלה יופיע "Receive <i>Any</i> input from <i>Nowhere</i>". ליד <b>If there's no input</b> בחר <b>Get Clipboard</b>.</li>
-        <li>הוסף <b>Get Dictionary Value</b>, מפתח <b dir="ltr">from</b>, ואחריו <b>Set Variable</b> בשם <b dir="ltr">From</b>.</li>
-        <li>שוב <b>Get Dictionary Value</b> על ה-Dictionary מצעד 2, מפתח <b dir="ltr">to</b>, ואחריו <b>Set Variable</b> בשם <b dir="ltr">To</b>.</li>
-        <li>שוב <b>Get Dictionary Value</b> על ה-Dictionary, מפתח <b dir="ltr">times</b>, ואחריו <b>Set Variable</b> בשם <b dir="ltr">Times</b>.</li>
-        <li>הוסף <b>Find Photos</b> ← Add Filter ← <b>Date Taken</b> ← <b>is between</b>. בשני השדות בחר את המשתנים <b dir="ltr">From</b> ו-<b dir="ltr">To</b>. בטל את Limit.</li>
-        <li>הוסף <b>Repeat with Each</b> על Photos.</li>
-        <li>בתוך הלולאה: <b>Format Date</b>. לחץ על Date ובחר <b>Repeat Item</b>, ואז לחץ עליו שוב ובחר <b>Date Taken</b>. Date Format: <b>Custom</b>, ובשדה הפורמט כתוב: <code style="display:inline;padding:2px 6px">yyyy-MM-dd HH:mm:ss</code></li>
-        <li>עדיין בלולאה: <b>If</b> ← בחר את <b dir="ltr">Times</b> ← <b>contains</b> ← <b>Formatted Date</b>.</li>
-        <li>בתוך ה-If: <b>Add to Variable</b>, בחר <b>Repeat Item</b>, שם המשתנה <b dir="ltr">ToDelete</b>.</li>
-        <li>אחרי End Repeat (מחוץ ללולאה): <b>Delete Photos</b> ← בחר <b dir="ltr">ToDelete</b>.</li>
-      </ol>
-      <div class="note"><b>בדיקה ראשונה:</b> צלם 2-3 צילומי מסך, סמן אותם למחיקה באתר, ובדוק שרק הם נמחקו. האייפון תמיד ישאל "בטוח?" לפני המחיקה ויראה כמה תמונות יימחקו, אז אם המספר לא נכון אפשר לבטל.</div>
-    </div>
-    </details>
     <button class="btn ghost" id="setupBack">חזרה</button>
   </section>
 
@@ -416,6 +428,7 @@
   let items = [];
   let order = 'old';
   let S = null;             // { idx, dec: {key:'k'|'d'}, history:[key] }
+  window.__swc = () => ({ items, S });   // for tests
   const DEC_KEY = 'swc_decisions';   // remembered across visits, keyed by file identity
   const remembered = store.get(DEC_KEY) || {};
   const saveDecisions = () => {
@@ -480,7 +493,10 @@
     $('pickFiles').querySelector('b').innerHTML = 'תמונות מהאייפון <span class="tag">מוחק באמת</span>';
     $('pickFiles').querySelector('small').textContent = 'בוחרים תקופה (או את כל הגלריה), והתמונות נטענות לכאן. מחליקים: ימינה נשאר, שמאלה נמחק. בסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.';
     $('pickAll').style.display = 'none';
+    document.body.classList.add('ios');
   }
+  let toastT;
+  function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
   let appendMode = false;
   const pick = (append) => { appendMode = append; $('fileInput').click(); };
   $('pickFiles').onclick = () => iPhoneLike ? openRange() : pick(false);
@@ -848,8 +864,7 @@
   const PAGES = 'https://b5j442zwpm-ship-it.github.io/Swipeclean/';
   if (!/github\.io$/.test(location.hostname)) {
     $('installLink').href = PAGES + 'Swipeclean.shortcut';
-    $('galleryLink').href = PAGES + 'Swipeclean-Gallery.shortcut';
-    $('installLink').target = $('galleryLink').target = '_blank';
+    $('installLink').target = '_blank';
   }
 
   function phonePlan() {
@@ -1025,16 +1040,25 @@
     $('projCard').style.display = on ? '' : 'none';
     if (!on) return;
     const day = (s) => s ? s.split('-').reverse().join('.') : '';
-    $('projInfo').innerHTML = `תקופה: ${esc(day(r.fromDay))} – ${esc(day(r.toDay))}<br>`
-      + (r.reached ? `הגעת עד: <b>${esc(fmtDate(r.reached))}</b>` : '')
-      + (r.deleted ? `<br>נמחקו עד עכשיו: <b>${r.deleted}</b>` : '');
+    const short = (ms) => new Date(ms).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', year: 'numeric' });
+    $('projInfo').innerHTML = `<div class="nums">`
+      + `<div><b>${r.reached ? esc(short(r.reached)) : '—'}</b><span>הגעת עד</span></div>`
+      + `<div><b>${r.deleted || 0}</b><span>נמחקו</span></div></div>`
+      + `<p class="muted center" style="margin-top:8px">${esc(day(r.fromDay))} – ${esc(day(r.toDay))}</p>`;
   }
   $('projGo').onclick = resumeProject;
-  $('projNew').onclick = openRange;
+  $('startIos').onclick = openRange;
+  $('howShortcut3').onclick = () => openSetup('s-start');
+  $('resetSwipes').onclick = () => {
+    if (!confirm('לאפס את כל ההחלקות?\nתמונות שהשארת בעבר יופיעו שוב ואפשר יהיה למחוק אותן.')) return;
+    for (const k of Object.keys(remembered)) delete remembered[k];
+    store.set(DEC_KEY, remembered);
+    toast('ההחלקות אופסו ✓');
+  };
   showProject();
   $('nextBatch1').onclick = $('nextBatch2').onclick = () => { closeBatch(0); launchLoad(); };
   function loadFromText(t) {
-    const list = [];
+    let list = [];
     let lastDate = 0;
     for (const rec of String(t || '').split('#')) {
       const i = rec.indexOf('|');
@@ -1111,8 +1135,28 @@
       store.set(RANGE_KEY, r);
     }
     list.sort((a, b) => b.date - a.date);
+    // remembered decisions need an identity that survives deletions (positions shift):
+    // file name + capture time. it.ident (position~name) is still what the delete uses.
     const seen = {};
-    list.forEach(it => { seen[it.ident] = (seen[it.ident] || 0) + 1; it.path = it.ident + '#' + seen[it.ident]; });
+    list.forEach(it => {
+      const nm = String(it.ident).includes('~') ? it.ident.slice(it.ident.indexOf('~') + 1) : it.ident;
+      const id = nm + '@' + (it.taken || '');
+      seen[id] = (seen[id] || 0) + 1;
+      it.path = id + '#' + seen[id];
+    });
+    // photos you already kept in an earlier session don't come back
+    const fresh = list.filter(it => remembered[it.path + '|' + it.size + '|' + it.date] !== 'k');
+    if (!fresh.length) {
+      closeBatch(0);
+      const more = hasNext();
+      $('doneTitle').textContent = more ? 'כבר מיינת את כל התמונות האלה ✓' : 'סיימת את כל התקופה ✓';
+      $('doneSub').textContent = more ? 'אפשר להמשיך לתמונות הבאות.' : 'אין עוד תמונות בתקופה שבחרת.';
+      $('nextBatch2').style.display = more ? '' : 'none';
+      show('s-done');
+      return;
+    }
+    if (fresh.length < list.length) { showErr(`${list.length - fresh.length} תמונות שכבר השארת בפעם קודמת דולגו.`); setTimeout(hideErr, 4000); }
+    list = fresh;
     mode = 'phone';
     $('hdr').textContent = '';
     begin(list);
