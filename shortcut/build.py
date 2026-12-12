@@ -54,7 +54,7 @@ actions = []
 dict_u = uid()
 actions.append(action("detect.dictionary", UUID=dict_u, WFInput=att({"Type": "ExtensionInput"})))
 
-BATCH = 40  # photos per load; the page asks for the next batch after the last one
+BATCH = 120  # photos per load; the page asks for the next batch after the last one
 
 load_u = uid()
 actions.append(action("getvalueforkey", UUID=load_u, WFDictionaryKey="load", WFInput=att(out(dict_u, "Dictionary"))))
@@ -67,6 +67,13 @@ for key, name in (("from", "LFrom"), ("to", "LTo")):
     actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
     actions.append(action("detect.date", UUID=d, WFInput=att(out(u, "Dictionary Value"))))
     actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(d, "Dates"))))
+
+# "allow" = {"1":"1",...,"N":"1"}: the page's batch size N (40/80/120). Find Photos always asks
+# for up to BATCH; positions not in "allow" are skipped (dictionary lookup + "has any value",
+# the If form known to work on iOS 26, instead of a variable limit).
+al_u = uid()
+actions.append(action("getvalueforkey", UUID=al_u, WFDictionaryKey="allow", WFInput=att(out(dict_u, "Dictionary"))))
+actions.append(action("setvariable", WFVariableName="Allow", WFInput=att(out(al_u, "Dictionary Value"))))
 
 # start the list with a marker so "Combine" never gets an empty variable (0 photos found)
 st_u = uid()
@@ -114,6 +121,11 @@ sel_u = find_photos("LFrom", "LTo", BATCH)
 pr_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=0,
                       WFInput=att(out(sel_u, "Photos"))))
+aw_u = uid()
+actions.append(action("getvalueforkey", UUID=aw_u, WFDictionaryKey=tokstr(var("Repeat Index")), WFInput=att(var("Allow"))))
+aw_g = uid()
+actions.append(action("conditional", GroupingIdentifier=aw_g, WFControlFlowMode=0, WFCondition=100,
+                      WFInput={"Type": "Variable", "Variable": att(out(aw_u, "Dictionary Value"))}))
 f_u = uid()
 actions.append(action("format.date", UUID=f_u, WFDateFormatStyle="Custom", WFDateFormat="yyyy-MM-dd HH:mm:ss",
                       WFDate=tokstr(var("Repeat Item", "Date Taken"))))
@@ -132,10 +144,10 @@ fr_g = uid()
 actions.append(action("conditional", GroupingIdentifier=fr_g, WFControlFlowMode=0, WFCondition=100,
                       WFInput={"Type": "Variable", "Variable": att(out(gi_u, "Images"))}))
 vr_u = uid()
-actions.append(action("image.resize", UUID=vr_u, WFImage=att(out(gi_u, "Images")), WFImageResizeWidth="400"))
+actions.append(action("image.resize", UUID=vr_u, WFImage=att(out(gi_u, "Images")), WFImageResizeWidth="320"))
 vc_u = uid()
 actions.append(action("image.convert", UUID=vc_u, WFInput=att(out(vr_u, "Resized Image")), WFImageFormat="JPEG",
-                      WFImageCompressionQuality=0.5, WFImagePreserveMetadata=False))
+                      WFImageCompressionQuality=0.45, WFImagePreserveMetadata=False))
 vb_u = uid()
 actions.append(action("base64encode", UUID=vb_u, WFInput=att(out(vc_u, "Converted Image")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
@@ -153,10 +165,10 @@ actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(t
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=fr_g, WFControlFlowMode=2))
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
 r_u = uid()
-actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="400"))
+actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="320"))
 c_u = uid()
 actions.append(action("image.convert", UUID=c_u, WFInput=att(out(r_u, "Resized Image")), WFImageFormat="JPEG",
-                      WFImageCompressionQuality=0.5, WFImagePreserveMetadata=False))
+                      WFImageCompressionQuality=0.45, WFImagePreserveMetadata=False))
 b_u = uid()
 actions.append(action("base64encode", UUID=b_u, WFInput=att(out(c_u, "Converted Image")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
@@ -166,6 +178,7 @@ actions.append(action("gettext", UUID=t_u, WFTextActionText={
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(t_u, "Text"))))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=vid_g, WFControlFlowMode=2))
+actions.append(action("conditional", UUID=uid(), GroupingIdentifier=aw_g, WFControlFlowMode=2))
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=2))
 j_u = uid()
 actions.append(action("text.combine", UUID=j_u, text=att(var("Recs")), WFTextSeparator="Custom", WFTextCustomSeparator="#"))

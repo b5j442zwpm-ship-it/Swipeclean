@@ -198,7 +198,7 @@
     </div>
 
     <div id="filesActions" class="card">
-      <button class="btn ghost" id="nextBatch1" style="display:none">דלג ל-40 התמונות הבאות (בלי למחוק)</button>
+      <button class="btn ghost" id="nextBatch1" style="display:none">דלג לתמונות הבאות (בלי למחוק)</button>
       <button class="btn danger" id="phoneDelBtn">כן, מחק מהאייפון</button>
       <p class="muted">התמונות יעברו ל"נמחקו לאחרונה" באפליקציית התמונות, ואפשר לשחזר אותן משם במשך 30 יום.</p>
       <div id="manualBox" style="display:none;flex-direction:column;gap:10px">
@@ -237,9 +237,15 @@
   <!-- iPhone: choose a period -->
   <section class="screen" id="s-range">
     <h1>איזו תקופה לנקות?</h1>
-    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 40 בכל פעם, לפי הסדר של הגלריה (מהחדשה לישנה). מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
-    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך 20–40 שניות (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. כשהעיגול נעצר: אם פתחת את האתר מהאייקון במסך הבית, לחץ על <b>◀ Swipeclean</b> בפינה השמאלית העליונה כדי לחזור לכאן. בספארי היא חוזרת לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
-    <div class="note"><b>פעם אחת לפני הכול:</b> <b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה האייפון עוצר עם ההודעה "trying to share 40 Photos items, which is not allowed".</div>
+    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, כמה שבחרת בכל פעם (40, 80 או 120), לפי הסדר של הגלריה (מהחדשה לישנה). מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
+    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך חצי דקה ל-40 תמונות, דקה ל-80 ודקה וחצי ל-120 (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. כשהעיגול נעצר: אם פתחת את האתר מהאייקון במסך הבית, לחץ על <b>◀ Swipeclean</b> בפינה השמאלית העליונה כדי לחזור לכאן. בספארי היא חוזרת לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
+    <div class="note"><b>פעם אחת לפני הכול:</b> <b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה האייפון עוצר עם ההודעה "trying to share … Photos items, which is not allowed".</div>
+    <label class="muted" style="display:block;margin:4px 0 6px">כמה תמונות בכל טעינה?</label>
+    <div class="seg" id="batchSeg" style="margin-bottom:12px">
+      <button data-n="40">40 · מהיר</button>
+      <button data-n="80">80</button>
+      <button data-n="120">120 · הכי הרבה</button>
+    </div>
     <div class="seg" id="rangePresets">
       <button data-p="all">כל הגלריה</button>
       <button data-p="year">השנה האחרונה</button>
@@ -353,7 +359,7 @@
     <div class="big">✨</div>
     <h1 class="center" id="doneTitle"></h1>
     <p class="center" id="doneSub"></p>
-    <button class="btn" id="nextBatch2" style="display:none">המשך ל-40 התמונות הבאות</button>
+    <button class="btn" id="nextBatch2" style="display:none">המשך לתמונות הבאות</button>
     <button class="btn ghost" id="again">ניקוי נוסף</button>
     <div style="flex:1"></div>
   </section>
@@ -938,7 +944,11 @@
 
   // iPhone: the shortcut does everything itself
   // period chosen on the site; the shortcut sends that period in batches
-  const RANGE_KEY = 'swc_range', BATCH = 40;
+  const RANGE_KEY = 'swc_range', N_KEY = 'swc_n';
+  const batchN = () => { const n = +store.get(N_KEY); return [40, 80, 120].includes(n) ? n : 40; };
+  const markBatch = () => document.querySelectorAll('#batchSeg button').forEach(x => x.classList.toggle('on', +x.dataset.n === batchN()));
+  document.querySelectorAll('#batchSeg button').forEach(b => b.onclick = () => { store.set(N_KEY, +b.dataset.n); markBatch(); });
+  markBatch();
   const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   function openRange() {
     const r = store.get(RANGE_KEY);
@@ -964,8 +974,10 @@
   function launchLoad() {
     const r = store.get(RANGE_KEY);
     if (!r) return openRange();
-    const q = { from: r.from, to: r.next || r.to };
-    launch(JSON.stringify({ load: '1', from: q.from, to: q.to }), { kind: 'pick', range: r, q });
+    const n = batchN();
+    const q = { from: r.from, to: r.next || r.to, n };
+    const allow = {}; for (let i = 1; i <= n; i++) allow[i] = '1';
+    launch(JSON.stringify({ load: '1', from: q.from, to: q.to, allow }), { kind: 'pick', range: r, q });
   }
   const launchPick = launchLoad;
   const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
@@ -1009,6 +1021,7 @@
     const r0 = store.get(RANGE_KEY);
     const rawN = list.length, rawMin = rawN ? Math.min(...list.map(it => it.date)) : 0;
     if (r0 && r0.cursor) for (let k = list.length - 1; k >= 0; k--) if (list[k].date >= r0.cursor) list.splice(k, 1);
+    const BATCH = ((store.get(PEND_KEY) || {}).q || {}).n || batchN();
     if (!list.length && rawN >= BATCH && r0) {
       // a whole batch inside the overlap minute: step past it
       r0.cursor = rawMin; r0.next = fmtStamp(rawMin - 1000); store.set(RANGE_KEY, r0);
