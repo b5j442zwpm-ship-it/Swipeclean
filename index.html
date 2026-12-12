@@ -197,6 +197,7 @@
     </div>
 
     <div id="filesActions" class="card">
+      <button class="btn ghost" id="nextBatch1" style="display:none">דלג ל-200 התמונות הבאות (בלי למחוק)</button>
       <button class="btn danger" id="phoneDelBtn">כן, מחק מהאייפון</button>
       <p class="muted">התמונות יעברו ל"נמחקו לאחרונה" באפליקציית התמונות, ואפשר לשחזר אותן משם במשך 30 יום.</p>
       <div id="manualBox" style="display:none;flex-direction:column;gap:10px">
@@ -230,6 +231,23 @@
     </div>
     <button class="btn" id="allOpen">פתח את הגלריה</button>
     <button class="btn ghost" id="allBack">חזרה</button>
+  </section>
+
+  <!-- iPhone: choose a period -->
+  <section class="screen" id="s-range">
+    <h1>איזו תקופה לנקות?</h1>
+    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 200 בכל פעם, מהישנה לחדשה. מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
+    <div class="seg" id="rangePresets">
+      <button data-p="all">כל הגלריה</button>
+      <button data-p="year">השנה האחרונה</button>
+      <button data-p="month">החודש האחרון</button>
+    </div>
+    <div class="card">
+      <label class="muted">מתאריך <input type="date" class="field" id="rFrom"></label>
+      <label class="muted">עד תאריך <input type="date" class="field" id="rTo"></label>
+    </div>
+    <button class="btn" id="rangeGo">טען תמונות</button>
+    <button class="btn ghost" id="rangeBack">חזרה</button>
   </section>
 
   <!-- iPhone: photos came back from the shortcut -->
@@ -278,7 +296,7 @@
     </div>
     <div class="card">
       <h2>שלב 2: בדיקה</h2>
-      <p class="muted">לחיצה אחת מפעילה את קיצור הדרך: אמורה להיפתח הגלריה של האייפון. לחץ "ביטול" (שום דבר לא יימחק) ותחזור לכאן עם אישור שהכול עובד.</p>
+      <p class="muted">לחיצה אחת מפעילה את קיצור הדרך בלי למחוק כלום. אם הכול תקין תחזור לכאן עם אישור שהכול עובד.</p>
       <div class="muted">שם קיצור הדרך אצלך:</div>
       <input class="field" id="scName" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
       <button class="btn" id="pingBtn">בדוק שקיצור הדרך עובד</button>
@@ -328,7 +346,8 @@
     <div class="big">✨</div>
     <h1 class="center" id="doneTitle"></h1>
     <p class="center" id="doneSub"></p>
-    <button class="btn" id="again">ניקוי נוסף</button>
+    <button class="btn" id="nextBatch2" style="display:none">המשך ל-200 התמונות הבאות</button>
+    <button class="btn ghost" id="again">ניקוי נוסף</button>
     <div style="flex:1"></div>
   </section>
 
@@ -439,13 +458,13 @@
     // picked through the Swipeclean shortcut, which sends back each photo's real
     // Date Taken + a preview; you swipe here; the shortcut deletes exactly those.
     $('pickFiles').querySelector('b').innerHTML = 'תמונות מהאייפון <span class="tag">מוחק באמת</span>';
-    $('pickFiles').querySelector('small').textContent = 'קיצור הדרך פותח את הגלריה, אתה מסמן תמונות, והן חוזרות לכאן. מחליקים: ימינה נשאר, שמאלה נמחק. בסוף קיצור הדרך מוחק בדיוק את מה שהחלקת שמאלה.';
+    $('pickFiles').querySelector('small').textContent = 'בוחרים תקופה (או את כל הגלריה), והתמונות נטענות לכאן. מחליקים: ימינה נשאר, שמאלה נמחק. בסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.';
     $('pickAll').style.display = 'none';
   }
   let appendMode = false;
   const pick = (append) => { appendMode = append; $('fileInput').click(); };
-  $('pickFiles').onclick = () => iPhoneLike ? launchPick() : pick(false);
-  $('pickAll').onclick = () => iPhoneLike ? launchPick() : show('s-all');
+  $('pickFiles').onclick = () => iPhoneLike ? openRange() : pick(false);
+  $('pickAll').onclick = () => iPhoneLike ? openRange() : show('s-all');
   $('allOpen').onclick = () => pick(false);
   $('allBack').onclick = () => show('s-start');
   $('addMore1').onclick = () => pick(true);
@@ -720,7 +739,8 @@
       updateCounts();
     });
     $('folderActions').style.display = mode === 'folder' && del.length ? '' : 'none';
-    $('filesActions').style.display = (mode === 'files' || mode === 'phone') && del.length ? '' : 'none';
+    $('filesActions').style.display = (mode === 'files' || mode === 'phone') && (del.length || mode === 'phone') ? '' : 'none';
+    $('nextBatch1').style.display = mode === 'phone' && hasNext() ? '' : 'none';
     $('backToSwipe').style.display = S.idx < items.length ? '' : 'none';
     updateCounts();
   }
@@ -872,12 +892,44 @@
     $('doneTitle').textContent = `${count} תמונות נמחקו מהאייפון`;
     $('doneSub').textContent = `${bytes ? `פינית בערך ${fmtSize(bytes)}. ` : ''}כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
     if (S) releaseExcept(new Set());
+    $('nextBatch2').style.display = hasNext() ? '' : 'none';
     show('s-done');
   }
   $('sentDone').onclick = () => finishDeleted(lastSent.map(it => it.key), lastSent.length, lastSent.reduce((s, it) => s + it.size, 0));
 
   // iPhone: the shortcut does everything itself
-  function launchPick() { launch('{"pick":"1"}', { kind: 'pick' }); }
+  // period chosen on the site; the shortcut sends that period in batches
+  const RANGE_KEY = 'swc_range', BATCH = 200;
+  const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  function openRange() {
+    const r = store.get(RANGE_KEY);
+    if (r) { $('rFrom').value = r.fromDay || ''; $('rTo').value = r.toDay || ''; }
+    if (!$('rTo').value) $('rTo').value = isoDay(new Date());
+    if (!$('rFrom').value) { const d = new Date(); d.setMonth(d.getMonth() - 1); $('rFrom').value = isoDay(d); }
+    show('s-range');
+  }
+  document.querySelectorAll('#rangePresets button').forEach(b => b.onclick = () => {
+    const d = new Date(), t = isoDay(d);
+    if (b.dataset.p === 'all') $('rFrom').value = '2000-01-01';
+    else { if (b.dataset.p === 'year') d.setFullYear(d.getFullYear() - 1); else d.setMonth(d.getMonth() - 1); $('rFrom').value = isoDay(d); }
+    $('rTo').value = t;
+    document.querySelectorAll('#rangePresets button').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('rangeBack').onclick = () => show('s-start');
+  $('rangeGo').onclick = () => {
+    let f = $('rFrom').value || '2000-01-01', t = $('rTo').value || isoDay(new Date());
+    if (f > t) [f, t] = [t, f];
+    store.set(RANGE_KEY, { fromDay: f, toDay: t, from: f + ' 00:00:00', to: t + ' 23:59:59' });
+    launchLoad();
+  };
+  function launchLoad() {
+    const r = store.get(RANGE_KEY);
+    if (!r) return openRange();
+    launch(JSON.stringify({ load: '1', from: r.next || r.from, to: r.to }), { kind: 'pick' });
+  }
+  const launchPick = launchLoad;
+  const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
+  $('nextBatch1').onclick = $('nextBatch2').onclick = launchLoad;
   function loadFromText(t) {
     const list = [];
     for (const rec of String(t || '').split('#')) {
@@ -894,8 +946,21 @@
       const date = new Date(y, mo - 1, d, h, mi, se).getTime();
       list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, kind: 'image', file: new Blob([bytes], { type: 'image/jpeg' }) });
     }
-    if (!list.length) { showErr('לא מצאתי תמונות בלוח. לחץ "לבחור תמונות מחדש".'); return; }
+    if (!list.length) {
+      const r = store.get(RANGE_KEY);
+      if (r && r.next) { delete r.next; store.set(RANGE_KEY, r); }
+      openRange();
+      showErr('לא נמצאו תמונות בתקופה הזו. נסה תקופה אחרת.');
+      return;
+    }
     store.set(PEND_KEY, null);
+    // remember where the next batch starts
+    const r = store.get(RANGE_KEY);
+    if (r) {
+      if (list.length >= BATCH) r.next = fmtStamp(Math.max(...list.map(it => it.date)) + 1000);
+      else delete r.next;
+      store.set(RANGE_KEY, r);
+    }
     const seen = {};
     list.forEach(it => { seen[it.taken] = (seen[it.taken] || 0) + 1; it.path = it.taken + '#' + seen[it.taken]; });
     mode = 'phone';
@@ -908,13 +973,13 @@
     loadFromText(t);
   };
   $('loadBox').oninput = () => { if ($('loadBox').value.includes('|')) loadFromText($('loadBox').value); };
-  $('loadAgain').onclick = launchPick;
+  $('loadAgain').onclick = openRange;
 
   // installation test
   $('pingBtn').onclick = () => {
     $('scName').onchange();
     $('pingStatus').innerHTML = '<p class="muted">פותח את אפליקציית קיצורים…</p>';
-    launch('{"pick":"1"}', { kind: 'ping' });
+    launch('{"load":"1","from":"1971-01-01 00:00:00","to":"1971-01-01 00:00:01"}', { kind: 'ping' });
   };
 
   let setupFrom = 's-start';
