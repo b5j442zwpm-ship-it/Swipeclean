@@ -124,12 +124,33 @@ actions.append(action("getvalueforkey", UUID=mv_u, WFDictionaryKey=tokstr(var("R
 vid_g = uid()
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=0, WFCondition=100,
                       WFInput={"Type": "Variable", "Variable": att(out(mv_u, "Dictionary Value"))}))
-# video: date only, no preview (sending the video itself would be far too slow)
+# video: send a small still frame (the poster image Photos keeps for it), never the video itself.
+# "Get Images from Input" gives nothing instead of failing when there is no frame; then send "V" only.
+gi_u = uid()
+actions.append(action("detect.images", UUID=gi_u, WFInput=att(var("Repeat Item"))))
+fr_g = uid()
+actions.append(action("conditional", GroupingIdentifier=fr_g, WFControlFlowMode=0, WFCondition=100,
+                      WFInput={"Type": "Variable", "Variable": att(out(gi_u, "Images"))}))
+vr_u = uid()
+actions.append(action("image.resize", UUID=vr_u, WFImage=att(out(gi_u, "Images")), WFImageResizeWidth="400"))
+vc_u = uid()
+actions.append(action("image.convert", UUID=vc_u, WFInput=att(out(vr_u, "Resized Image")), WFImageFormat="JPEG",
+                      WFImageCompressionQuality=0.5, WFImagePreserveMetadata=False))
+vb_u = uid()
+actions.append(action("base64encode", UUID=vb_u, WFInput=att(out(vc_u, "Converted Image")),
+                      WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
+tvp_u = uid()
+actions.append(action("gettext", UUID=tvp_u, WFTextActionText={
+    "Value": {"string": "\ufffc|\ufffc~\ufffc|V:\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name"), "{8, 1}": out(vb_u, "Base64 Encoded")}},
+    "WFSerializationType": "WFTextTokenString"}))
+actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tvp_u, "Text"))))
+actions.append(action("conditional", GroupingIdentifier=fr_g, WFControlFlowMode=1))
 tv_u = uid()
 actions.append(action("gettext", UUID=tv_u, WFTextActionText={
     "Value": {"string": "\ufffc|\ufffc~\ufffc|V", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name")}},
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tv_u, "Text"))))
+actions.append(action("conditional", UUID=uid(), GroupingIdentifier=fr_g, WFControlFlowMode=2))
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
 r_u = uid()
 actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="400"))
