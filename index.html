@@ -197,7 +197,7 @@
     </div>
 
     <div id="filesActions" class="card">
-      <button class="btn ghost" id="nextBatch1" style="display:none">דלג ל-200 התמונות הבאות (בלי למחוק)</button>
+      <button class="btn ghost" id="nextBatch1" style="display:none">דלג ל-40 התמונות הבאות (בלי למחוק)</button>
       <button class="btn danger" id="phoneDelBtn">כן, מחק מהאייפון</button>
       <p class="muted">התמונות יעברו ל"נמחקו לאחרונה" באפליקציית התמונות, ואפשר לשחזר אותן משם במשך 30 יום.</p>
       <div id="manualBox" style="display:none;flex-direction:column;gap:10px">
@@ -236,7 +236,8 @@
   <!-- iPhone: choose a period -->
   <section class="screen" id="s-range">
     <h1>איזו תקופה לנקות?</h1>
-    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 200 בכל פעם, מהישנה לחדשה. מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
+    <p class="muted">קיצור הדרך שולח לכאן את התמונות מהתקופה שבחרת, 40 בכל פעם, מהישנה לחדשה. מחליקים, ובסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.</p>
+    <div class="note"><b>אחרי "טען תמונות":</b> אפליקציית קיצורים נפתחת ועובדת בערך 20–40 שניות (על Swipeclean מסתובב עיגול). לא לסגור אותה ולא ללחוץ על כלום. בסוף היא חוזרת לכאן לבד. בפעם הראשונה היא תשאל אם לתת גישה לתמונות: לאשר תמיד.</div>
     <div class="seg" id="rangePresets">
       <button data-p="all">כל הגלריה</button>
       <button data-p="year">השנה האחרונה</button>
@@ -346,7 +347,7 @@
     <div class="big">✨</div>
     <h1 class="center" id="doneTitle"></h1>
     <p class="center" id="doneSub"></p>
-    <button class="btn" id="nextBatch2" style="display:none">המשך ל-200 התמונות הבאות</button>
+    <button class="btn" id="nextBatch2" style="display:none">המשך ל-40 התמונות הבאות</button>
     <button class="btn ghost" id="again">ניקוי נוסף</button>
     <div style="flex:1"></div>
   </section>
@@ -899,7 +900,7 @@
 
   // iPhone: the shortcut does everything itself
   // period chosen on the site; the shortcut sends that period in batches
-  const RANGE_KEY = 'swc_range', BATCH = 200;
+  const RANGE_KEY = 'swc_range', BATCH = 40;
   const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   function openRange() {
     const r = store.get(RANGE_KEY);
