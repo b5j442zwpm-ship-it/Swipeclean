@@ -142,7 +142,7 @@ actions.append(action("output", WFOutput={"Value": {"string": "ok"}, "WFSerializ
 
 actions.append(action("conditional", GroupingIdentifier=pick_g, WFControlFlowMode=1))
 
-for key, name in (("from", "From"), ("to", "To"), ("times", "Times"), ("ranges", "Ranges")):
+for key, name in (("from", "From"), ("to", "To"), ("tdict", "TDict")):
     u = uid()
     actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
     src = out(u, "Dictionary Value")
@@ -166,10 +166,15 @@ actions.append(action("format.date", UUID=fmt_u, WFDateFormatStyle="Custom",
                       WFDateFormat="yyyy-MM-dd HH:mm:ss",
                       WFDate=tokstr(var("Repeat Item", "Date Taken"))))
 
+# Is this photo one of the marked ones? Look its Date Taken up in "tdict"
+# ({"yyyy-MM-dd HH:mm:ss": "1", ...}) and check "has any value". (An If "contains"
+# with a text value came through import without its value on iOS 26.)
+lk_u = uid()
+actions.append(action("getvalueforkey", UUID=lk_u, WFDictionaryKey=tokstr(out(fmt_u, "Formatted Date")),
+                      WFInput=att(var("TDict"))))
 if_g = uid()
-actions.append(action("conditional", GroupingIdentifier=if_g, WFControlFlowMode=0, WFCondition=99,
-                      WFInput={"Type": "Variable", "Variable": att(var("Times"))},
-                      WFConditionalActionString=tokstr(out(fmt_u, "Formatted Date"))))
+actions.append(action("conditional", GroupingIdentifier=if_g, WFControlFlowMode=0, WFCondition=100,
+                      WFInput={"Type": "Variable", "Variable": att(out(lk_u, "Dictionary Value"))}))
 actions.append(action("appendvariable", WFVariableName="ToDelete", WFInput=att(var("Repeat Item"))))
 actions.append(action("conditional", GroupingIdentifier=if_g, WFControlFlowMode=1))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=if_g, WFControlFlowMode=2))

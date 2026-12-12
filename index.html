@@ -903,6 +903,7 @@
       to: fmtStamp(sorted[sorted.length - 1] + 60000),
       count: list.length,
       times: times.join('|'),
+      tdict: Object.fromEntries(times.map(t => [t, '1'])),
       ranges: ranges.join('|')
     });
     lastSent = list;
