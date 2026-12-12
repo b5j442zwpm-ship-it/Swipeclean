@@ -814,13 +814,17 @@
     const times = [...new Set(list.map(it => it.taken))].sort();
     const ms = list.map(it => it.date);
     // short search windows around the marked photos, so the shortcut only checks those
+    // Shortcuts drops the seconds when it uses these as search bounds, so each window
+    // is whole minutes: from one minute before to one minute after (rounded outward).
+    const MIN = 60000;
     const sorted = ms.slice().sort((a, b) => a - b), ranges = [];
-    let a0 = sorted[0], a1 = sorted[0];
+    const lo = (t) => Math.floor(t / MIN) * MIN - MIN, hi = (t) => Math.ceil(t / MIN) * MIN + MIN;
+    let a0 = lo(sorted[0]), a1 = hi(sorted[0]);
     for (const t of sorted.slice(1)) {
-      if (t - a1 <= 120000) { a1 = t; continue; }
-      ranges.push(fmtStamp(a0 - 2000) + '~' + fmtStamp(a1 + 2000)); a0 = a1 = t;
+      if (lo(t) <= a1 + MIN) { a1 = Math.max(a1, hi(t)); continue; }
+      ranges.push(fmtStamp(a0) + '~' + fmtStamp(a1)); a0 = lo(t); a1 = hi(t);
     }
-    ranges.push(fmtStamp(a0 - 2000) + '~' + fmtStamp(a1 + 2000));
+    ranges.push(fmtStamp(a0) + '~' + fmtStamp(a1));
     lastPayload = JSON.stringify({
       from: fmtStamp(sorted[0] - 60000),
       to: fmtStamp(sorted[sorted.length - 1] + 60000),
