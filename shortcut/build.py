@@ -127,7 +127,7 @@ actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode
 # video: date only, no preview (sending the video itself would be far too slow)
 tv_u = uid()
 actions.append(action("gettext", UUID=tv_u, WFTextActionText={
-    "Value": {"string": "\ufffc|V", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date")}},
+    "Value": {"string": "\ufffc|\ufffc~\ufffc|V", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name")}},
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tv_u, "Text"))))
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
@@ -141,7 +141,7 @@ actions.append(action("base64encode", UUID=b_u, WFInput=att(out(c_u, "Converted 
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
 t_u = uid()
 actions.append(action("gettext", UUID=t_u, WFTextActionText={
-    "Value": {"string": "\ufffc|\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": out(b_u, "Base64 Encoded")}},
+    "Value": {"string": "\ufffc|\ufffc~\ufffc|\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name"), "{6, 1}": out(b_u, "Base64 Encoded")}},
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(t_u, "Text"))))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=vid_g, WFControlFlowMode=2))
@@ -167,24 +167,23 @@ for key, name in (("from", "From"), ("to", "To"), ("tdict", "TDict")):
     actions.append(action("setvariable", WFVariableName=name, WFInput=att(src)))
 
 
-# Same query as load, over the span of the photos marked for deletion (the page sends
-# from/to a minute around them). That span lies inside one loaded batch, so it is small.
-cand_u = find_photos("From", "To")
+# Exactly the query that loaded this batch (the page sends its from/to back).
+cand_u = find_photos("From", "To", BATCH)
 
 rep_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=0,
                       WFInput=att(out(cand_u, "Photos"))))
 
-fmt_u = uid()
-actions.append(action("format.date", UUID=fmt_u, WFDateFormatStyle="Custom",
-                      WFDateFormat="yyyy-MM-dd HH:mm:ss",
-                      WFDate=tokstr(var("Repeat Item", "Date Taken"))))
-
-# Is this photo one of the marked ones? Look its Date Taken up in "tdict"
-# ({"yyyy-MM-dd HH:mm:ss": "1", ...}) and check "has any value". (An If "contains"
-# with a text value came through import without its value on iOS 26.)
+# Identity = position in this list ~ file name. The page sends back the batch's exact
+# query (same period bounds, newest first, same limit), so position N here is the photo
+# that was card N on the site; the file name guards against the gallery having changed.
+# No capture times involved.
+id_u = uid()
+actions.append(action("gettext", UUID=id_u, WFTextActionText={
+    "Value": {"string": "\ufffc~\ufffc", "attachmentsByRange": {"{0, 1}": var("Repeat Index"), "{2, 1}": var("Repeat Item", "Name")}},
+    "WFSerializationType": "WFTextTokenString"}))
 lk_u = uid()
-actions.append(action("getvalueforkey", UUID=lk_u, WFDictionaryKey=tokstr(out(fmt_u, "Formatted Date")),
+actions.append(action("getvalueforkey", UUID=lk_u, WFDictionaryKey=tokstr(out(id_u, "Text")),
                       WFInput=att(var("TDict"))))
 if_g = uid()
 actions.append(action("conditional", GroupingIdentifier=if_g, WFControlFlowMode=0, WFCondition=100,
