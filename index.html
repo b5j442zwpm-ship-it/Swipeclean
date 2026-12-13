@@ -122,7 +122,7 @@
   .tool{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:inherit;font-size:14px;font-weight:500;cursor:pointer}
   .tool .ic{font-size:24px}
   .tool:active{transform:scale(.97)}
-  .chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .chips{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .chips button{padding:16px 6px;border-radius:16px;background:var(--panel);border:1px solid var(--line);color:var(--text);font:inherit;font-size:15px;font-weight:600;cursor:pointer}
   .chips button.on{border-color:var(--green);background:#16261c;color:var(--green)}
   .dates{display:flex;gap:10px}
@@ -286,6 +286,7 @@
     <h1>מה מנקים?</h1>
     <div class="chips" id="rangePresets">
       <button data-p="month">חודש אחרון</button>
+      <button data-p="half">חצי שנה</button>
       <button data-p="year">שנה אחרונה</button>
       <button data-p="all">כל הגלריה</button>
     </div>
@@ -979,7 +980,7 @@
 
   // iPhone: the shortcut does everything itself
   // period chosen on the site; the shortcut sends that period in batches
-  const RANGE_KEY = 'swc_range', N_KEY = 'swc_n';
+  const RANGE_KEY = 'swc_range2', N_KEY = 'swc_n';
   const batchN = () => { const n = +store.get(N_KEY); return [40, 80, 120].includes(n) ? n : 40; };
   const markBatch = () => document.querySelectorAll('#batchSeg button').forEach(x => x.classList.toggle('on', +x.dataset.n === batchN()));
   document.querySelectorAll('#batchSeg button').forEach(b => b.onclick = () => { store.set(N_KEY, +b.dataset.n); markBatch(); });
@@ -995,7 +996,11 @@
   document.querySelectorAll('#rangePresets button').forEach(b => b.onclick = () => {
     const d = new Date(), t = isoDay(d);
     if (b.dataset.p === 'all') $('rFrom').value = '2000-01-01';
-    else { if (b.dataset.p === 'year') d.setFullYear(d.getFullYear() - 1); else d.setMonth(d.getMonth() - 1); $('rFrom').value = isoDay(d); }
+    else {
+      if (b.dataset.p === 'year') d.setFullYear(d.getFullYear() - 1);
+      else d.setMonth(d.getMonth() - (b.dataset.p === 'half' ? 6 : 1));
+      $('rFrom').value = isoDay(d);
+    }
     $('rTo').value = t;
     document.querySelectorAll('#rangePresets button').forEach(x => x.classList.toggle('on', x === b));
   });
@@ -1010,7 +1015,7 @@
     const r = store.get(RANGE_KEY);
     if (!r) return openRange();
     const n = batchN();
-    const q = { from: r.from, to: r.next || r.to, n };
+    const q = { from: r.next || r.from, to: r.to, n };
     const allow = {}; for (let i = 1; i <= n; i++) allow[i] = '1';
     launch(JSON.stringify({ load: '1', from: q.from, to: q.to, allow }), { kind: 'pick', range: r, q });
   }
@@ -1028,8 +1033,8 @@
     const r = store.get(RANGE_KEY);
     if (!r) return openRange();
     if (r.cur) {   // reload the batch you were in the middle of
-      r.next = r.cur.to;
-      if (r.cur.cursor) r.cursor = r.cur.cursor; else delete r.cursor;
+      r.next = r.cur.from;
+      if (r.cur.cursor) { r.cursor = r.cur.cursor; r.edge = r.cur.edge || []; } else { delete r.cursor; delete r.edge; }
       delete r.cur; store.set(RANGE_KEY, r);
     }
     launchLoad();
@@ -1090,17 +1095,31 @@
       if (!blob) continue;
       list.push({ name: fmtDate(date), path: '📷 ' + fmtDate(date), size: 0, date, taken, ident, kind: 'image', file: blob });
     }
-    // Batches go newest → oldest, like the Photos app. Shortcuts ignores the seconds of the
-    // "to" bound, so each batch asks up to a minute past where the last one ended and we
-    // drop here everything not strictly older than what was already shown (no repeats).
+    // Batches go oldest → newest (chronological). Shortcuts ignores the seconds of the
+    // "from" bound, so each batch starts at the minute where the last one ended; here we
+    // drop what is older than that point and what the last batch already showed.
+    // Identity for remembering swipes: file name + capture time (positions shift after deletes);
+    // it.ident (position~name) is still what the delete uses.
+    const seen = {};
+    list.forEach(it => {
+      const nm = String(it.ident).includes('~') ? it.ident.slice(it.ident.indexOf('~') + 1) : it.ident;
+      const id = nm + '@' + (it.taken || '');
+      seen[id] = (seen[id] || 0) + 1;
+      it.path = id + '#' + seen[id];
+    });
     const r0 = store.get(RANGE_KEY);
-    const rawN = list.length, rawMin = rawN ? Math.min(...list.map(it => it.date)) : 0;
-    if (r0 && r0.cursor) for (let k = list.length - 1; k >= 0; k--) if (list[k].date >= r0.cursor) list.splice(k, 1);
+    const rawN = list.length, rawMax = rawN ? Math.max(...list.map(it => it.date)) : 0;
+    const rawEdge = (c) => list.filter(it => it.date >= c - 60000).map(it => it.path);
+    const allRaw = list.slice();
+    if (r0 && r0.cursor) {
+      const edge = new Set(r0.edge || []);
+      list = list.filter(it => it.date >= r0.cursor && !edge.has(it.path));
+    }
     const BATCH = ((store.get(PEND_KEY) || {}).q || {}).n || batchN();
     if (!list.length && rawN >= BATCH && r0) {
-      // a whole batch inside the overlap minute: step past it
-      r0.cursor = rawMin; r0.next = fmtStamp(rawMin - 1000); store.set(RANGE_KEY, r0);
-      showErr('לחץ "המשך" כדי לטעון את התמונות הבאות.');
+      // a whole batch inside the overlap minute: step past that minute
+      r0.cursor = Math.floor(rawMax / 60000) * 60000 + 60000; r0.edge = []; r0.next = fmtStamp(r0.cursor); store.set(RANGE_KEY, r0);
+      store.set(PEND_KEY, null);
       show('s-done'); $('doneTitle').textContent = 'ממשיכים'; $('doneSub').textContent = ''; $('nextBatch2').style.display = '';
       return;
     }
@@ -1110,14 +1129,14 @@
     }
     if (!list.length) {
       const wasPaging = !!(r0 && r0.cursor);
-      if (r0) { delete r0.next; delete r0.cursor; store.set(RANGE_KEY, r0); }
+      if (r0) { delete r0.next; delete r0.cursor; delete r0.edge; delete r0.cur; r0.finished = wasPaging; store.set(RANGE_KEY, r0); }
       store.set(PEND_KEY, null);
       if (wasPaging) {
         $('doneTitle').textContent = 'סיימת את כל התקופה ✓';
-        $('doneSub').textContent = 'אין עוד תמונות בתקופה שבחרת.';
+        $('doneSub').textContent = '';
         $('nextBatch2').style.display = 'none';
         show('s-done');
-      } else { openRange(); showErr('לא נמצאו תמונות בתקופה הזו. נסה תקופה אחרת.'); }
+      } else { openRange(); showErr('לא נמצאו תמונות בתקופה הזו.'); }
       return;
     }
     // the exact query of this batch: deleting re-runs it and picks cards by position
@@ -1127,23 +1146,14 @@
     const r = store.get(RANGE_KEY);
     if (r) {
       // this batch is "in progress" until it is deleted or skipped: "continue" reloads it
-      r.cur = { to: ((store.get('swc_batchq') || {}).to) || r.next || r.to, cursor: r.cursor || null };
+      r.cur = { from: ((store.get('swc_batchq') || {}).from) || r.next || r.from, cursor: r.cursor || null, edge: r.edge || [] };
       r.reached = Math.max(...list.map(it => it.date));
       delete r.finished;
-      if (rawN >= BATCH) { r.cursor = Math.min(...list.map(it => it.date)); r.next = fmtStamp(r.cursor + 60000); }
-      else { delete r.next; delete r.cursor; }
+      if (rawN >= BATCH) { r.cursor = rawMax; r.edge = rawEdge(rawMax); r.next = fmtStamp(rawMax); }
+      else { delete r.next; delete r.cursor; delete r.edge; }
       store.set(RANGE_KEY, r);
     }
-    list.sort((a, b) => b.date - a.date);
-    // remembered decisions need an identity that survives deletions (positions shift):
-    // file name + capture time. it.ident (position~name) is still what the delete uses.
-    const seen = {};
-    list.forEach(it => {
-      const nm = String(it.ident).includes('~') ? it.ident.slice(it.ident.indexOf('~') + 1) : it.ident;
-      const id = nm + '@' + (it.taken || '');
-      seen[id] = (seen[id] || 0) + 1;
-      it.path = id + '#' + seen[id];
-    });
+    list.sort((a, b) => a.date - b.date);
     // photos you already kept in an earlier session don't come back
     const fresh = list.filter(it => remembered[it.path + '|' + it.size + '|' + it.date] !== 'k');
     if (!fresh.length) {

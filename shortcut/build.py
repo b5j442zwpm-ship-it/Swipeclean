@@ -40,7 +40,7 @@ actions = []
 
 # Two modes, chosen by the JSON the web page sends:
 #
-# {"load": "1", "from", "to"}  Find Photos taken in that period (newest first, images
+# {"load": "1", "from", "to"}  Find Photos taken in that period (oldest first, images
 #                only, up to BATCH), then for each photo: its Date Taken from the library + a small JPEG,
 #                copied to the clipboard as "yyyy-MM-dd HH:mm:ss|<base64>#...".
 #                The page reads that, and you swipe in the page.
@@ -93,14 +93,14 @@ def open_back():
 
 
 def find_photos(a, b, limit=None):
-    """Find Photos: photos and videos whose Date Taken is between variables a and b, newest first.
+    """Find Photos: photos and videos whose Date Taken is between variables a and b, oldest first (gallery order).
     Load and delete use this same query, so delete finds exactly what load showed."""
     u = uid()
     params = dict(
         UUID=u,
         WFContentItemLimitEnabled=limit is not None,
         WFContentItemSortProperty="Date Taken",
-        WFContentItemSortOrder="Latest First",
+        WFContentItemSortOrder="Oldest First",
         WFContentItemFilter={
             "Value": {
                 "WFActionParameterFilterPrefix": 1,
@@ -222,7 +222,7 @@ actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFCon
                       WFInput=att(out(cand_u, "Photos"))))
 
 # Identity = position in this list ~ file name. The page sends back the batch's exact
-# query (same period bounds, newest first, same limit), so position N here is the photo
+# query (same period bounds, oldest first, same limit), so position N here is the photo
 # that was card N on the site; the file name guards against the gallery having changed.
 # No capture times involved.
 id_u = uid()
