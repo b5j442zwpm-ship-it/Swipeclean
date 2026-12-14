@@ -915,6 +915,7 @@
     return { list, manual };
   }
   let lastPayload = '', lastSent = [];
+  const URL_MAX = 30000;   // longer requests go by clipboard (the shortcut reads it when it gets no text)
   function shortcutUrl(payload, pending) {
     // what we were doing travels in the return address too, because Shortcuts may
     // come back in a different browser (the default one) that has no localStorage from this one
@@ -925,7 +926,7 @@
         '&fd=' + encodeURIComponent(p.range.fromDay) + '&td=' + encodeURIComponent(p.range.toDay) +
         (p.q ? '&qf=' + encodeURIComponent(p.q.from) + '&qt=' + encodeURIComponent(p.q.to) : '') : '') + '&';
     const q = 'name=' + encodeURIComponent(scName()) +
-      (payload && payload.length < 30000 ? '&input=text&text=' + encodeURIComponent(payload) : '');
+      (payload && payload.length < URL_MAX ? '&input=text&text=' + encodeURIComponent(payload) : '');
     if (!canCallback) return 'shortcuts://run-shortcut?' + q;
     return 'shortcuts://x-callback-url/run-shortcut?' + q +
       '&x-success=' + encodeURIComponent(back + 'sc=ok') +
@@ -944,7 +945,7 @@
     }
     store.set(PEND_KEY, Object.assign({ payload, t: Date.now() }, pending));
     // also on the clipboard: if the request is too long for the link, the shortcut reads it from there
-    if (payload.startsWith('{')) copyText(payload);
+    if (payload.startsWith('{') && payload.length >= URL_MAX) copyText(payload);
     const url = shortcutUrl(payload, pending);
     $('sentAgain').href = url;
     try { window.top.location.href = url; } catch { location.href = url; }
@@ -1180,6 +1181,8 @@
     return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
   };
   function loadFromText(t) {
+    // our own request is still on the clipboard: the shortcut hasn't written its answer yet
+    if (/^\s*\{/.test(String(t || ''))) { showErr('קיצורים עוד עובד. כשיסיים, לחץ שוב "להתחיל להחליק".'); return; }
     let list = [];
     let lastDate = 0, nonce = null, trailer = null;
     for (const rec of String(t || '').split('#')) {
@@ -1210,13 +1213,15 @@
         list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'video', file: null, poster, teaser });
         continue;
       }
+      // only real pictures (JPEG / PNG / HEIC): anything else on the clipboard is not a card
+      if (!/^(\/9j\/|iVBORw|AAAA)/.test(rest.trim())) continue;
       const blob = toBlob(rest);
       if (!blob) continue;
       list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'image', file: blob });
     }
     const pend = store.get(PEND_KEY) || {};
     // an older run's list still on the clipboard (or the shortcut hasn't finished yet)
-    if (nonce === null ? !list.length : (pend.k && nonce && nonce !== pend.k)) {   // "start" alone = older shortcut
+    if (nonce === null ? (!list.length || !!pend.k) : (pend.k && nonce && nonce !== pend.k)) {   // "start" alone = older shortcut
       showErr('קיצורים עוד עובד. כשיסיים, לחץ שוב "להתחיל להחליק".');
       return;
     }
