@@ -54,7 +54,7 @@ actions = []
 dict_u = uid()
 actions.append(action("detect.dictionary", UUID=dict_u, WFInput=att({"Type": "ExtensionInput"})))
 
-BATCH = 200  # photos looked at per run (Find Photos limit); up to N of them are sent to the page
+BATCH = 400  # photos looked at per run (Find Photos limit); up to N of them are sent to the page
 
 load_u = uid()
 actions.append(action("getvalueforkey", UUID=load_u, WFDictionaryKey="load", WFInput=att(out(dict_u, "Dictionary"))))
@@ -180,10 +180,10 @@ fr_g = uid()
 actions.append(action("conditional", GroupingIdentifier=fr_g, WFControlFlowMode=0, WFCondition=100,
                       WFInput={"Type": "Variable", "Variable": att(out(gi_u, "Images"))}))
 vr_u = uid()
-actions.append(action("image.resize", UUID=vr_u, WFImage=att(out(gi_u, "Images")), WFImageResizeWidth="320"))
+actions.append(action("image.resize", UUID=vr_u, WFImage=att(out(gi_u, "Images")), WFImageResizeWidth="1080"))
 vc_u = uid()
 actions.append(action("image.convert", UUID=vc_u, WFInput=att(out(vr_u, "Resized Image")), WFImageFormat="JPEG",
-                      WFImageCompressionQuality=0.45, WFImagePreserveMetadata=False))
+                      WFImageCompressionQuality=0.6, WFImagePreserveMetadata=False))
 vb_u = uid()
 actions.append(action("base64encode", UUID=vb_u, WFInput=att(out(vc_u, "Converted Image")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
@@ -221,10 +221,10 @@ actions.append(action("gettext", UUID=tvt_u, WFTextActionText={
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tvt_u, "Text"))))
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
 r_u = uid()
-actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="320"))
+actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="1080"))
 c_u = uid()
 actions.append(action("image.convert", UUID=c_u, WFInput=att(out(r_u, "Resized Image")), WFImageFormat="JPEG",
-                      WFImageCompressionQuality=0.45, WFImagePreserveMetadata=False))
+                      WFImageCompressionQuality=0.6, WFImagePreserveMetadata=False))
 b_u = uid()
 actions.append(action("base64encode", UUID=b_u, WFInput=att(out(c_u, "Converted Image")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
