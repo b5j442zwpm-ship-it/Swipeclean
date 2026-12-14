@@ -111,6 +111,9 @@
   /* iPhone app look: big, simple, no explanations */
   .ios .desk{display:none !important}
   body:not(.ios) .ios-only{display:none !important}
+  .totalDel{margin-top:10px;display:flex;flex-direction:column;align-items:center;background:var(--card,#1b1e24);border-radius:18px;padding:10px 22px}
+  .totalDel b{font-size:34px;font-weight:800;color:var(--red)}
+  .totalDel span{font-size:15px;opacity:.8}
   .hero{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0 4px}
   .hero .logoBig{font-size:40px;font-weight:800;letter-spacing:-1px}
   .hero .logoBig span{color:var(--red)}
@@ -157,7 +160,8 @@
       <a class="btn" id="safariLink" target="_blank" rel="noopener" href="https://b5j442zwpm-ship-it.github.io/Swipeclean/" style="text-decoration:none">פתח בספארי</a>
       <small>אם זה נפתח שוב בתוך האפליקציה: לחץ על <b>⋯</b> או על סמל השיתוף ובחר <b>פתח בספארי</b>, או העתק לספארי: <span dir="ltr">b5j442zwpm-ship-it.github.io/Swipeclean</span></small>
     </div>
-    <div class="hero ios-only"><div class="big">🧹</div><h1 class="center" style="margin:0">מנקים את הגלריה</h1></div>
+    <div class="hero ios-only"><div class="big">🧹</div><h1 class="center" style="margin:0">מנקים את הגלריה</h1>
+      <div class="totalDel" id="totalDel" style="display:none"><b id="totalDelN">0</b><span>תמונות מחקת עד היום</span></div></div>
     <div class="desk">
       <div class="big" style="margin-top:8px">🧹</div>
       <h1 class="center">מנקים את הגלריה בהחלקה</h1>
@@ -299,7 +303,6 @@
     </div>
     <div class="lbl">תמונות בכל טעינה</div>
     <div class="seg" id="batchSeg">
-      <button data-n="40">40</button>
       <button data-n="80">80</button>
       <button data-n="120">120</button>
     </div>
@@ -434,7 +437,11 @@
   let order = 'old';
   let S = null;             // { idx, dec: {key:'k'|'d'}, history:[key] }
   window.__swc = () => ({ items, S });   // for tests
-  const DEC_KEY = 'swc_decisions';   // remembered across visits, keyed by file identity
+  const DEC_KEY = 'swc_decisions';
+  // all photos ever deleted with the app (never reset); starts from what the current cleaning already counted
+  const TOTAL_KEY = 'swc_total_del';
+  const totalDeleted = () => { const t = store.get(TOTAL_KEY); if (typeof t === 'number') return t;
+    const r = store.get('swc_range2'); return (r && r.deleted) || 0; };   // remembered across visits, keyed by file identity
   const remembered = store.get(DEC_KEY) || {};
   // older versions keyed iPhone swipes as "name@time#n|0|ms"; now "name|time" ("#n" from the 2nd)
   for (const k of Object.keys(remembered)) {
@@ -936,6 +943,8 @@
       try { const o = JSON.parse(payload); o.back = BACK_URL; payload = JSON.stringify(o); } catch {}
     }
     store.set(PEND_KEY, Object.assign({ payload, t: Date.now() }, pending));
+    // also on the clipboard: if the request is too long for the link, the shortcut reads it from there
+    if (payload.startsWith('{')) copyText(payload);
     const url = shortcutUrl(payload, pending);
     $('sentAgain').href = url;
     try { window.top.location.href = url; } catch { location.href = url; }
@@ -945,7 +954,7 @@
     const pend = store.get(PEND_KEY);
     if (!pend || Date.now() - (pend.t || 0) < 1500 || Date.now() - pend.t > 30 * 60000) return;
     const active = document.querySelector('.screen.active')?.id;
-    if (pend.kind === 'pick' && active !== 's-load' && active !== 's-swipe') { show('s-load'); autoLoad(); }
+    if (pend.kind === 'pick' && active !== 's-swipe') { if (active !== 's-load') show('s-load'); autoLoad(); }
     else if (pend.kind === 'ping' && active === 's-setup') {
       store.set(PEND_KEY, null);
       $('pingStatus').innerHTML = '<p class="ok">אם קיצורים נפתח ולא הופיעה שגיאה, הוא מותקן ועובד ✓</p>';
@@ -997,6 +1006,7 @@
   $('sentAgain').onclick = () => { copyText(lastPayload); };
   $('sentBack').onclick = showReview;
   function finishDeleted(keys, count, bytes) {
+    store.set(TOTAL_KEY, totalDeleted() + (count || 0));
     keys.forEach(k => delete remembered[k]);
     store.set(DEC_KEY, remembered);
     store.set(PEND_KEY, null);
@@ -1012,7 +1022,7 @@
   // iPhone: the shortcut does everything itself
   // period chosen on the site; the shortcut sends that period in batches
   const RANGE_KEY = 'swc_range2', N_KEY = 'swc_n';
-  const batchN = () => { const n = +store.get(N_KEY); return [40, 80, 120].includes(n) ? n : 40; };
+  const batchN = () => { const n = +store.get(N_KEY); return [80, 120].includes(n) ? n : 80; };
   const markBatch = () => document.querySelectorAll('#batchSeg button').forEach(x => x.classList.toggle('on', +x.dataset.n === batchN()));
   document.querySelectorAll('#batchSeg button').forEach(b => b.onclick = () => { store.set(N_KEY, +b.dataset.n); markBatch(); });
   markBatch();
@@ -1048,7 +1058,7 @@
     const r = store.get(RANGE_KEY);
     if (!r) return openRange();
     const n = batchN();
-    const q = { from: r.next || r.from, to: r.to, n };
+    const q = { from: jumpCovered(r.next || r.from, r.to), to: r.to, n };
     const k = Math.random().toString(36).slice(2, 8);
     launch(loadPayload(q, k), { kind: 'pick', range: r, q, k });
   }
@@ -1066,16 +1076,52 @@
     }
     kept.sort((a, b) => a[0] < b[0] ? -1 : 1);
     const skip = { '-': '1' };
-    for (const [, key] of kept.slice(0, 800)) skip[key] = '1';
+    // the shortcut only looks at the first SCAN photos from `from`, so only the first SCAN kept ones can matter
+    for (const [, key] of kept.slice(0, SCAN)) skip[key] = '1';
     const o = { load: '1', from: q.from, to: q.to, allow, skip, k };
     if (store.get('swc_vt') !== 0) o.vt = '1';
     return JSON.stringify(o);
   }
   const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
   // the cleaning "project": where you are in the gallery, kept between visits
+  // stretches of the gallery already gone through: every photo in them was swiped (or deleted).
+  // A new cleaning jumps over them, so swiped photos never come back and each load still fills up.
+  const COV_KEY = 'swc_covered';
+  function addCovered(a, b) {
+    if (!a || !b || b <= a) return;
+    let list = (store.get(COV_KEY) || []).concat([[a, b]]).sort((x, y) => x[0] < y[0] ? -1 : 1), out = [];
+    for (const [x, y] of list) {
+      const last = out[out.length - 1];
+      if (last && x.slice(0, 16) <= last[1]) { if (y > last[1]) last[1] = y; } else out.push([x, y]);
+    }
+    store.set(COV_KEY, out);
+  }
+  function jumpCovered(from, to) {
+    let f = from;
+    for (let moved = true; moved;) {
+      moved = false;
+      for (const [a, b] of store.get(COV_KEY) || []) if (a.slice(0, 16) <= f.slice(0, 16) && b > f) { f = b; moved = true; }
+    }
+    return f < to ? f : to;
+  }
+  function coverBatch(r) {
+    const bq = store.get('swc_batchq');
+    if (mode !== 'phone' || !bq || !bq.from || !S || !items.length) return;
+    let i = 0; while (i < items.length && S.dec[items[i].key]) i++;
+    // all decided: everything the shortcut looked at; otherwise up to the last swiped photo
+    const end = i === items.length ? (r.next || r.to) : (i ? items[i - 1].taken : '');
+    addCovered(bq.from, end);
+  }
+  // first run of this version: what the current cleaning already went through counts as done
+  if (store.get(COV_KEY) == null) {
+    store.set(COV_KEY, []);
+    const r = store.get(RANGE_KEY);
+    if (r && r.from) addCovered(r.from, r.cur ? r.cur.from : r.next);
+  }
   function closeBatch(deleted) {
     const r = store.get(RANGE_KEY);
     if (!r) return;
+    try { coverBatch(r); } catch {}
     if (r.cur) { delete r.cur; r.reached = r.cursor || r.reached; if (!r.next) r.finished = true; }
     r.deleted = (r.deleted || 0) + (deleted || 0);
     store.set(RANGE_KEY, r);
@@ -1090,7 +1136,13 @@
     }
     launchLoad();
   }
+  function showTotal() {
+    const n = totalDeleted();
+    $('totalDel').style.display = n > 0 ? '' : 'none';
+    $('totalDelN').textContent = n.toLocaleString('he-IL');
+  }
   function showProject() {
+    showTotal();
     const r = store.get(RANGE_KEY);
     const on = iPhoneLike && r && !r.finished && (r.cur || r.next);
     $('projCard').style.display = on ? '' : 'none';
@@ -1109,11 +1161,12 @@
     if (!confirm('לאפס את כל ההחלקות?\nתמונות שהשארת בעבר יופיעו שוב ואפשר יהיה למחוק אותן.')) return;
     for (const k of Object.keys(remembered)) delete remembered[k];
     store.set(DEC_KEY, remembered);
+    store.set(COV_KEY, []);
     toast('ההחלקות אופסו ✓');
   };
   showProject();
   $('nextBatch1').onclick = $('nextBatch2').onclick = () => { closeBatch(0); launchLoad(); };
-  const SCAN = 200;   // photos the shortcut looks at per run (its Find Photos limit)
+  const SCAN = 400;   // photos the shortcut looks at per run (its Find Photos limit)
   const toBlob = (b64, type) => {
     let bin;
     try { bin = atob(String(b64 || '').replace(/[^A-Za-z0-9+/=]/g, '')); } catch { return null; }
@@ -1164,7 +1217,7 @@
     const pend = store.get(PEND_KEY) || {};
     // an older run's list still on the clipboard (or the shortcut hasn't finished yet)
     if (nonce === null ? !list.length : (pend.k && nonce && nonce !== pend.k)) {   // "start" alone = older shortcut
-      showErr('התמונות עוד לא מוכנות. חכה שקיצורים יסיים וחזור לכאן.');
+      showErr('קיצורים עוד עובד. כשיסיים, לחץ שוב "להתחיל להחליק".');
       return;
     }
     // identity for remembering swipes: file name + capture time (positions shift after deletes);
@@ -1193,6 +1246,7 @@
       if (r0.cursor && upTo <= r0.cursor) upTo = Math.floor(r0.cursor / 60000) * 60000 + 60000;
       r0.cursor = upTo; r0.edge = edgeOf(upTo); r0.next = fmtStamp(upTo); delete r0.cur; store.set(RANGE_KEY, r0);
       store.set(PEND_KEY, null);
+      if (pend.q && pend.q.from) addCovered(pend.q.from, fmtStamp(upTo));
       $('doneTitle').textContent = 'כבר מיינת את התמונות האלה ✓';
       $('doneSub').textContent = r0.reached ? fmtDate(upTo) : '';
       $('nextBatch2').style.display = '';
