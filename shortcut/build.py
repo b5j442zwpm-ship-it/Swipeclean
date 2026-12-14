@@ -214,6 +214,12 @@ for key, name in (("from", "From"), ("to", "To"), ("tdict", "TDict")):
     actions.append(action("setvariable", WFVariableName=name, WFInput=att(src)))
 
 
+# Nothing from the site (e.g. the shortcut was run by hand from the Shortcuts app, so its
+# input is whatever is on the clipboard): say so instead of failing on an empty dictionary.
+td_g = uid()
+actions.append(action("conditional", GroupingIdentifier=td_g, WFControlFlowMode=0, WFCondition=100,
+                      WFInput={"Type": "Variable", "Variable": att(var("TDict"))}))
+
 # Exactly the query that loaded this batch (the page sends its from/to back).
 cand_u = find_photos("From", "To", BATCH)
 
@@ -252,6 +258,10 @@ actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCan
         "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("deletephotos", photos=att(var("ToDelete"))))
 open_back()
+actions.append(action("conditional", GroupingIdentifier=td_g, WFControlFlowMode=1))
+actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCancelButtonShown=False,
+                      WFAlertActionMessage="אין כאן מה למחוק. פותחים את אפליקציית Swipeclean, מחליקים, ולוחצים שם על מחיקה. הקיצור הזה רץ משם לבד."))
+actions.append(action("conditional", UUID=uid(), GroupingIdentifier=td_g, WFControlFlowMode=2))
 
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=pick_g, WFControlFlowMode=2))
 
