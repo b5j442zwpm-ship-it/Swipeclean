@@ -223,7 +223,8 @@
     </div>
     <div class="row">
       <button class="btn ghost" id="addMore1">➕ עוד תמונות</button>
-      <button class="btn ghost" id="finishEarly">סיימתי – לסיכום</button>
+      <button class="btn ghost" id="keepRest">♥ להשאיר הכל</button>
+      <button class="btn ghost" id="finishEarly">סיימתי</button>
     </div>
     <div class="hint desk">ימינה = נשאר · שמאלה = נמחק · במחשב: חצים ו־Backspace</div>
   </section>
@@ -1276,6 +1277,16 @@
   $('delBtn').onclick = () => fling(null, false);
   $('undoBtn').onclick = undo;
   $('finishEarly').onclick = showReview;
+  // keep every photo not swiped yet in this batch, then go to the summary
+  $('keepRest').onclick = () => {
+    if (!S || busy) return;
+    const left = items.length - S.idx;
+    if (left <= 0) return showReview();
+    if (!confirm(`להשאיר את ${left} התמונות שנשארו?`)) return;
+    for (; S.idx < items.length; S.idx++) { const k = items[S.idx].key; S.dec[k] = 'k'; S.history.push(k); }
+    saveDecisions();
+    showReview();
+  };
   $('backToSwipe').onclick = () => { show('s-swipe'); renderDeck(); };
   $('restart').onclick = reset;
   $('again').onclick = reset;
