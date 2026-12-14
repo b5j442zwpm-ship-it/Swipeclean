@@ -189,30 +189,32 @@ actions.append(action("base64encode", UUID=vb_u, WFInput=att(out(vc_u, "Converte
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
 actions.append(action("setvariable", WFVariableName="Poster", WFInput=att(out(vb_u, "Base64 Encoded"))))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=fr_g, WFControlFlowMode=2))
-# teaser: the whole video sped up to about 4 seconds, small size (no trimming action exists)
+# teaser: short videos (up to 30 s) re-encoded at the smallest size and double speed.
+# Encode Media takes its video in WFMedia; size and speed are fixed menu values (no trim exists
+# without a screen). Longer videos keep only the still frame, so the clipboard stays small.
+te_u = uid()
+actions.append(action("gettext", UUID=te_u, WFTextActionText=""))
+actions.append(action("setvariable", WFVariableName="Teaser", WFInput=att(out(te_u, "Text"))))
 vt_g = uid()
 actions.append(action("conditional", GroupingIdentifier=vt_g, WFControlFlowMode=0, WFCondition=100,
                       WFInput={"Type": "Variable", "Variable": att(var("VT"))}))
-sp_u = uid()
-actions.append(action("math", UUID=sp_u, WFInput=att(var("Repeat Item", "Duration")), WFMathOperation="÷", WFMathOperand=4))
+du_g = uid()
+actions.append(action("conditional", GroupingIdentifier=du_g, WFControlFlowMode=0, WFCondition=0, WFNumberValue=31,
+                      WFInput={"Type": "Variable", "Variable": att(var("Repeat Item", "Duration"))}))
 em_u = uid()
-actions.append(action("encodemedia", UUID=em_u, WFInput=att(var("Repeat Item")), WFMediaAudioOnly=False,
-                      WFMediaSize="640x480", WFMediaSpeed="Custom", WFMediaCustomSpeed=att(out(sp_u, "Calculation Result"))))
+actions.append(action("encodemedia", UUID=em_u, WFMedia=att(var("Repeat Item")), WFMediaAudioOnly=False,
+                      WFMediaSize="640\u00d7480", WFMediaCustomSpeed="2X"))
 tb_u = uid()
 actions.append(action("base64encode", UUID=tb_u, WFInput=att(out(em_u, "Encoded Media")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
+actions.append(action("setvariable", WFVariableName="Teaser", WFInput=att(out(tb_u, "Base64 Encoded"))))
+actions.append(action("conditional", UUID=uid(), GroupingIdentifier=du_g, WFControlFlowMode=2))
+actions.append(action("conditional", UUID=uid(), GroupingIdentifier=vt_g, WFControlFlowMode=2))
 tvt_u = uid()
 actions.append(action("gettext", UUID=tvt_u, WFTextActionText={
-    "Value": {"string": "\ufffc|\ufffc~\ufffc|V:\ufffc:\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name"), "{8, 1}": var("Poster"), "{10, 1}": out(tb_u, "Base64 Encoded")}},
+    "Value": {"string": "\ufffc|\ufffc~\ufffc|V:\ufffc:\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name"), "{8, 1}": var("Poster"), "{10, 1}": var("Teaser")}},
     "WFSerializationType": "WFTextTokenString"}))
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tvt_u, "Text"))))
-actions.append(action("conditional", GroupingIdentifier=vt_g, WFControlFlowMode=1))
-tvp_u = uid()
-actions.append(action("gettext", UUID=tvp_u, WFTextActionText={
-    "Value": {"string": "\ufffc|\ufffc~\ufffc|V:\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name"), "{8, 1}": var("Poster")}},
-    "WFSerializationType": "WFTextTokenString"}))
-actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tvp_u, "Text"))))
-actions.append(action("conditional", UUID=uid(), GroupingIdentifier=vt_g, WFControlFlowMode=2))
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
 r_u = uid()
 actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="320"))
@@ -254,7 +256,7 @@ actions.append(action("output", WFOutput={"Value": {"string": "ok"}, "WFSerializ
 
 actions.append(action("conditional", GroupingIdentifier=pick_g, WFControlFlowMode=1))
 
-for key, name in (("from", "From"), ("to", "To"), ("tdict", "TDict")):
+for key, name in (("from", "From"), ("to", "To"), ("tlist", "TList")):
     u = uid()
     actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
     src = out(u, "Dictionary Value")
@@ -269,7 +271,7 @@ for key, name in (("from", "From"), ("to", "To"), ("tdict", "TDict")):
 # input is whatever is on the clipboard): say so instead of failing on an empty dictionary.
 td_g = uid()
 actions.append(action("conditional", GroupingIdentifier=td_g, WFControlFlowMode=0, WFCondition=100,
-                      WFInput={"Type": "Variable", "Variable": att(var("TDict"))}))
+                      WFInput={"Type": "Variable", "Variable": att(var("TList"))}))
 
 # Exactly the query that loaded this batch (the page sends its from/to back).
 cand_u = find_photos("From", "To", BATCH)
@@ -286,12 +288,19 @@ id_u = uid()
 actions.append(action("gettext", UUID=id_u, WFTextActionText={
     "Value": {"string": "\ufffc~\ufffc", "attachmentsByRange": {"{0, 1}": var("Repeat Index"), "{2, 1}": var("Repeat Item", "Name")}},
     "WFSerializationType": "WFTextTokenString"}))
+# The page sends the marked photos as one text "|1~IMG_0001|7~IMG_0007|". Match Text finds
+# "|<position>~<name>|" in it literally (\\Q...\\E), and simply finds nothing for a photo that
+# was kept: unlike a dictionary lookup it can never stop the shortcut with an error.
+pt_u = uid()
+actions.append(action("gettext", UUID=pt_u, WFTextActionText={
+    "Value": {"string": "\\Q|\ufffc|\\E", "attachmentsByRange": {"{3, 1}": out(id_u, "Text")}},
+    "WFSerializationType": "WFTextTokenString"}))
 lk_u = uid()
-actions.append(action("getvalueforkey", UUID=lk_u, WFDictionaryKey=tokstr(out(id_u, "Text")),
-                      WFInput=att(var("TDict"))))
+actions.append(action("text.match", UUID=lk_u, WFMatchTextPattern=tokstr(out(pt_u, "Text")),
+                      text=tokstr(var("TList")), WFMatchTextCaseSensitive=True))
 if_g = uid()
 actions.append(action("conditional", GroupingIdentifier=if_g, WFControlFlowMode=0, WFCondition=100,
-                      WFInput={"Type": "Variable", "Variable": att(out(lk_u, "Dictionary Value"))}))
+                      WFInput={"Type": "Variable", "Variable": att(out(lk_u, "Matches"))}))
 actions.append(action("appendvariable", WFVariableName="ToDelete", WFInput=att(var("Repeat Item"))))
 actions.append(action("conditional", GroupingIdentifier=if_g, WFControlFlowMode=1))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=if_g, WFControlFlowMode=2))
