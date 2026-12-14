@@ -984,6 +984,7 @@
       count: list.length,
       times: times.join('|'),
       tdict: Object.fromEntries(list.map(it => [it.ident || it.taken, '1'])),
+      tlist: '|' + list.map(it => it.ident || it.taken).join('|') + '|',
       ranges: ranges.join('|')
     });
     lastSent = list;
@@ -1151,7 +1152,7 @@
         if (teaser) {   // Encode Media writes a QuickTime movie: tell Safari what it is
           const head = atob(parts[2].slice(0, 24).replace(/[^A-Za-z0-9+/=]/g, ''));
           if (head.slice(4, 8) === 'ftyp' && head.slice(8, 10) === 'qt') teaser = new Blob([teaser], { type: 'video/quicktime' });
-          else if (head.slice(4, 8) !== 'ftyp' && head.slice(4, 8) !== 'moov' && head.slice(4, 8) !== 'wide' && head.slice(4, 8) !== 'mdat') teaser = null;
+          else if (head.slice(4, 8) !== 'ftyp') teaser = new Blob([teaser], { type: 'video/quicktime' });   // moov/wide/mdat/free...: a QuickTime movie
         }
         list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'video', file: null, poster, teaser });
         continue;
