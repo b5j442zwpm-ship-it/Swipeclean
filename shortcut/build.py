@@ -198,9 +198,13 @@ actions.append(action("setvariable", WFVariableName="Teaser", WFInput=att(out(te
 vt_g = uid()
 actions.append(action("conditional", GroupingIdentifier=vt_g, WFControlFlowMode=0, WFCondition=100,
                       WFInput={"Type": "Variable", "Variable": att(var("VT"))}))
+# Duration is a time quantity, whose If needs a number+unit field that doesn't import;
+# Calculate turns it into a plain number of seconds, which compares with a plain number.
+ds_u = uid()
+actions.append(action("math", UUID=ds_u, WFInput=att(var("Repeat Item", "Duration")), WFMathOperation="÷", WFMathOperand=1))
 du_g = uid()
 actions.append(action("conditional", GroupingIdentifier=du_g, WFControlFlowMode=0, WFCondition=0, WFNumberValue=31,
-                      WFInput={"Type": "Variable", "Variable": att(var("Repeat Item", "Duration"))}))
+                      WFInput={"Type": "Variable", "Variable": att(out(ds_u, "Calculation Result"))}))
 em_u = uid()
 actions.append(action("encodemedia", UUID=em_u, WFMedia=att(var("Repeat Item")), WFMediaAudioOnly=False,
                       WFMediaSize="640\u00d7480", WFMediaCustomSpeed="2X"))
