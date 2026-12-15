@@ -423,7 +423,7 @@
   };
   function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); hideErr(); if (id === 's-start') try { showProject(); } catch {} }
   function loading(t) { $('loadingText').textContent = t || 'טוען…'; show('s-loading'); }
-  function showErr(m) { const e = $('err'); e.textContent = m; e.classList.add('show'); }
+  function showErr(m, html) { const e = $('err'); if (html) e.innerHTML = m; else e.textContent = m; e.classList.add('show'); }
   function hideErr() { $('err').classList.remove('show'); }
   const fmtSize = (b) => b < 1024 * 1024 ? Math.max(1, Math.round(b / 1024)) + ' KB'
     : b < 1024 ** 3 ? (b / 1024 / 1024).toFixed(1) + ' MB' : (b / 1024 ** 3).toFixed(2) + ' GB';
@@ -1087,6 +1087,8 @@
     const n = batchN();
     const q = { from: jumpCovered(r.next || r.from, r.to), to: r.to, n };
     const k = Math.random().toString(36).slice(2, 8);
+    // every request id with its query: a second launch of the same request may answer with the first id
+    store.set('swc_ks', (store.get('swc_ks') || []).concat([{ k, q }]).slice(-8));
     launch(loadPayload(q, k), { kind: 'pick', range: r, q, k });
   }
   const launchPick = launchLoad;
@@ -1213,7 +1215,8 @@
   };
   function loadFromText(t) {
     // our own request is still on the clipboard: the shortcut hasn't written its answer yet
-    if (/^\s*\{/.test(String(t || ''))) { showErr('קיצורים עוד עובד. כשיסיים, לחץ שוב "להתחיל להחליק".'); return; }
+    const notYet = (code) => showErr(`קיצורים עוד לא החזיר את התמונות. כשיסיים, לחץ שוב "להתחיל להחליק". <small style="opacity:.6">(${code}·${Math.round(String(t || '').length / 1024)}K)</small>`, true);
+    if (/^\s*\{/.test(String(t || ''))) return notYet('J');
     let list = [];
     let lastDate = 0, nonce = null, trailer = null;
     for (const rec of String(t || '').split('#')) {
@@ -1250,12 +1253,16 @@
       if (!blob) continue;
       list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'image', file: blob });
     }
-    const pend = store.get(PEND_KEY) || {};
-    // an older run's list still on the clipboard (or the shortcut hasn't finished yet)
-    if (nonce === null ? (!list.length || !!pend.k) : (pend.k && nonce && nonce !== pend.k)) {   // "start" alone = older shortcut
-      showErr('קיצורים עוד עובד. כשיסיים, לחץ שוב "להתחיל להחליק".');
-      return;
+    let pend = store.get(PEND_KEY) || {};
+    if (pend.k && nonce && nonce !== pend.k) {
+      // the same request launched twice: the run that answered has the other id
+      const h = (store.get('swc_ks') || []).find(x => x.k === nonce);
+      const same = (a, b) => a && b && a.from === b.from && a.to === b.to && a.n === b.n;
+      if (h && same(h.q, pend.q)) { pend = Object.assign({}, pend, { k: nonce }); store.set(PEND_KEY, pend); }
     }
+    // an older run's list still on the clipboard (or the shortcut hasn't finished yet)
+    if (nonce === null && (!list.length || pend.k)) return notYet('N');
+    if (pend.k && nonce && nonce !== pend.k) return notYet('O');
     // identity for remembering swipes: file name + capture time (positions shift after deletes);
     // it.ident (position~name) is what the delete uses.
     const seen = {};
