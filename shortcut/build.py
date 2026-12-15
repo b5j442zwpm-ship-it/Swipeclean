@@ -70,10 +70,13 @@ for key, name in (("from", "LFrom"), ("to", "LTo")):
 
 # Inputs from the page (always sent, never empty, so lookups in them can't fail):
 #   allow = {"0":"1",...,"N-1":"1"}  batch size N: a photo is taken while Cnt (photos taken so far) is a key
-#   skip  = {"<Name>|<yyyy-MM-dd HH:mm:ss>":"1",...}  photos already swiped on the site: passed over
+#   skipt = "/<Name>|<yyyy-MM-dd HH:mm:ss>/.../"  photos already swiped on the site: passed over.
+#           Text + Match Text, not a dictionary: "Get Dictionary Value" reads a key as a key PATH,
+#           so a file name with a dot (e.g. "1766193992.123") that isn't in the dictionary stops
+#           the shortcut with "Could not evaluate the key path".
 #   vt    = "1" to add a few-second teaser for videos
 #   k     = request id, echoed back so the page never loads an old clipboard
-for key, name in (("allow", "Allow"), ("skip", "Skip"), ("vt", "VT"), ("k", "Nonce")):
+for key, name in (("allow", "Allow"), ("skipt", "SkipT"), ("vt", "VT"), ("k", "Nonce")):
     u = uid()
     actions.append(action("getvalueforkey", UUID=u, WFDictionaryKey=key, WFInput=att(out(dict_u, "Dictionary"))))
     actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(u, "Dictionary Value"))))
@@ -156,11 +159,16 @@ kt_u = uid()
 actions.append(action("gettext", UUID=kt_u, WFTextActionText={
     "Value": {"string": "\ufffc|\ufffc", "attachmentsByRange": {"{0, 1}": var("Repeat Item", "Name"), "{2, 1}": out(f_u, "Formatted Date")}},
     "WFSerializationType": "WFTextTokenString"}))
+skp_u = uid()
+actions.append(action("gettext", UUID=skp_u, WFTextActionText={
+    "Value": {"string": "\\Q/\ufffc/\\E", "attachmentsByRange": {"{3, 1}": out(kt_u, "Text")}},
+    "WFSerializationType": "WFTextTokenString"}))
 sk_u = uid()
-actions.append(action("getvalueforkey", UUID=sk_u, WFDictionaryKey=tokstr(out(kt_u, "Text")), WFInput=att(var("Skip"))))
+actions.append(action("text.match", UUID=sk_u, WFMatchTextPattern=tokstr(out(skp_u, "Text")),
+                      text=tokstr(var("SkipT")), WFMatchTextCaseSensitive=True))
 sk_g = uid()
 actions.append(action("conditional", GroupingIdentifier=sk_g, WFControlFlowMode=0, WFCondition=100,
-                      WFInput={"Type": "Variable", "Variable": att(out(sk_u, "Dictionary Value"))}))
+                      WFInput={"Type": "Variable", "Variable": att(out(sk_u, "Matches"))}))
 actions.append(action("conditional", GroupingIdentifier=sk_g, WFControlFlowMode=1))
 
 # Video? (dictionary lookup + "has any value": the If form known to work on iOS 26)

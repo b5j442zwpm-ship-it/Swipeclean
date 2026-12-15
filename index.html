@@ -1080,11 +1080,10 @@
       if (tm.length === 19 && tm >= from && tm <= to) kept.push([tm, key]);
     }
     kept.sort((a, b) => a[0] < b[0] ? -1 : 1);
-    const skip = { '-': '1' };
-    // the shortcut only looks at the first SCAN photos from `from`, so only the first SCAN kept ones can matter
-    for (const [, key] of kept.slice(0, SCAN)) skip[key] = '1';
-    const o = { load: '1', from: q.from, to: q.to, allow, skip, k };
-    if (store.get('swc_vt') !== 0) o.vt = '1';
+    // the shortcut only looks at the first SCAN photos from `from`, so only the first SCAN kept ones can matter.
+    // It finds "/<key>/" in this text (file names can't contain "/").
+    const skipt = '/-/' + kept.slice(0, SCAN).map(([, key]) => key).join('/') + '/';
+    const o = { load: '1', from: q.from, to: q.to, allow, skipt, k, vt: store.get('swc_vt') !== 0 ? '1' : '' };
     return JSON.stringify(o);
   }
   const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
