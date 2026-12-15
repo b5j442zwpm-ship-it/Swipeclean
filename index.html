@@ -137,6 +137,11 @@
   .dates .field{min-width:0;width:100%;-webkit-appearance:none;appearance:none;padding:12px 10px;font-size:15px}
   #batchSeg button{padding:12px;font-size:16px;font-weight:600}
   #batchSeg button.on{background:var(--green);color:#06210f}
+  .dupList{display:flex;flex-direction:column;gap:12px;overflow:auto;flex:1;min-height:0}
+  .dgroup{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .dgroup .cell.keep{border-color:var(--green)}
+  .dgroup .cell.keep .badge{background:var(--green);color:#06210f}
+  .modeTag{align-self:flex-start;background:#16261c;color:var(--green);border-radius:999px;padding:6px 14px;font-weight:700;font-size:15px;margin-top:-6px}
   .lbl{font-size:13px;color:var(--muted);font-weight:500;margin-bottom:-6px}
   .ios .round{width:76px;height:76px;font-size:32px}
   .ios .round.small{width:54px;height:54px;font-size:22px}
@@ -177,13 +182,14 @@
       <button class="btn ghost" id="waitDrop">בטל את הטעינה</button>
     </div>
 
-    <div class="card proj" id="projCard" style="display:none">
-      <h2>הניקוי שלך</h2>
-      <div id="projInfo"></div>
-      <button class="btn xl" id="projGo">המשך מאיפה שעצרתי</button>
-    </div>
+    <div id="projCards" style="display:contents"></div>
 
     <button class="btn xl ios-only" id="startIos">🧹 ניקוי חדש</button>
+    <div class="tools ios-only" id="modeTools">
+      <button class="tool" data-mode="s"><span class="ic">📱</span>צילומי מסך</button>
+      <button class="tool" data-mode="v"><span class="ic">🎬</span>סרטונים כבדים</button>
+      <button class="tool" data-mode="d"><span class="ic">👯</span>כפילויות</button>
+    </div>
     <div class="tools ios-only">
       <button class="tool" id="resetSwipes"><span class="ic">↺</span>אפס החלקות</button>
       <button class="tool" id="howShortcut3"><span class="ic">⚙️</span>קיצור הדרך</button>
@@ -300,6 +306,7 @@
   <!-- iPhone: choose a period -->
   <section class="screen" id="s-range">
     <h1>מה מנקים?</h1>
+    <div class="modeTag" id="rangeMode"></div>
     <div class="chips" id="rangePresets">
       <button data-p="month">חודש אחרון</button>
       <button data-p="half">חצי שנה</button>
@@ -315,10 +322,20 @@
       <button data-n="80">80</button>
       <button data-n="120">120</button>
     </div>
-    <label class="toggle" style="font-size:15px"><input type="checkbox" id="optTeaser" checked> טיזר לסרטונים</label>
+    <label class="toggle" style="font-size:15px" id="teaserRow"><input type="checkbox" id="optTeaser" checked> טיזר לסרטונים</label>
     <div style="flex:1"></div>
     <button class="btn xl" id="rangeGo">טען תמונות</button>
     <button class="btn ghost" id="rangeBack">חזרה</button>
+  </section>
+
+  <!-- iPhone: duplicates (bursts) found in a batch -->
+  <section class="screen" id="s-dups">
+    <h1 id="dupTitle">כפילויות</h1>
+    <p class="muted" id="dupSub"></p>
+    <div id="dupList" class="dupList"></div>
+    <button class="btn danger xl" id="dupGo">מחק</button>
+    <button class="btn ghost" id="dupNext">לתמונות הבאות</button>
+    <button class="btn ghost" id="dupHome">לדף הראשי</button>
   </section>
 
   <!-- iPhone: photos came back from the shortcut -->
@@ -444,6 +461,11 @@
   let rootDir = null;
   let items = [];
   let order = 'old';
+  // iPhone cleaning kind: 'a' everything, 's' screenshots only, 'v' videos biggest first, 'd' duplicates (bursts)
+  const MODES = { a: '🧹 הכל', s: '📱 צילומי מסך', v: '🎬 סרטונים כבדים', d: '👯 כפילויות' };
+  let MODE = MODES[store.get('swc_mode')] ? store.get('swc_mode') : 'a';
+  let dupGroups = null;   // duplicates found in the batch on screen: [{ keys, best, del: Set }]
+  const setMode = (m) => { MODE = MODES[m] ? m : 'a'; store.set('swc_mode', MODE); };
   let S = null;             // { idx, dec: {key:'k'|'d'}, history:[key] }
   window.__swc = () => ({ items, S });   // for tests
   const DEC_KEY = 'swc_decisions';
@@ -466,8 +488,14 @@
     delete remembered[k];
   }
   store.set(DEC_KEY, remembered);
+  // which remembered swipes are videos (the big-videos cleaning only needs to skip those)
+  const VK_KEY = 'swc_vidkeys';
+  const vidKeys = store.get(VK_KEY) || {};
   const saveDecisions = () => {
     Object.assign(remembered, S.dec);
+    let nv = false;
+    for (const it of items) if (it.kind === 'video' && S.dec[it.key] && !vidKeys[it.key]) { vidKeys[it.key] = 1; nv = true; }
+    if (nv) store.set(VK_KEY, vidKeys);
     // keep the memory bounded
     const keys = Object.keys(remembered);
     if (keys.length > 20000) keys.slice(0, keys.length - 20000).forEach(k => delete remembered[k]);
@@ -625,6 +653,7 @@
     const todo = list.filter(it => !remembered[it.key]);
     items = [...done, ...todo];
     S = { idx: done.length, dec: {}, history: [] };
+    dupGroups = null;
     done.forEach(it => S.dec[it.key] = remembered[it.key]);
 
     $('addMore1').style.display = $('addMore2').style.display = mode === 'phone' ? 'none' : '';
@@ -664,7 +693,7 @@
         <div class="stamp keep">נשאר</div><div class="stamp del">למחוק</div></div>
       <div class="info">
         <div class="t">${mode === 'phone' ? (it.kind === 'video' ? 'סרטון מהאייפון' : 'תמונה מהאייפון') : esc(it.path)}</div>
-        <div class="x"><span>${it.taken || mode === 'folder' ? '📷 ' : ''}${fmtDate(it.date)}</span>${mode === 'phone' ? '' : `<span>${fmtSize(it.size)}</span>`}${it.kind === 'video' ? '<span>🎬 סרטון</span>' : ''}</div>
+        <div class="x"><span>${it.taken || mode === 'folder' ? '📷 ' : ''}${fmtDate(it.date)}</span>${mode !== 'phone' || it.size ? `<span>${fmtSize(it.size)}</span>` : ''}${it.kind === 'video' ? '<span>🎬 סרטון</span>' : ''}</div>
       </div>`;
   }
 
@@ -806,7 +835,7 @@
     const del = items.filter(it => S.dec[it.key] === 'd');
     const decided = items.filter(it => S.dec[it.key]);
     $('stDel').textContent = del.length;
-    $('stSize').textContent = mode === 'phone' ? '—' : fmtSize(del.reduce((s, it) => s + it.size, 0));
+    $('stSize').textContent = (() => { const b = del.reduce((s, it) => s + (it.size || 0), 0); return mode === 'phone' && !b ? '—' : fmtSize(b); })();
     $('stKeep').textContent = items.length - del.length;
     $('revSub').textContent = del.length
       ? `לחיצה על תמונה מבטלת את הסימון שלה.${S.idx < items.length ? ` עברת על ${decided.length} מתוך ${items.length}.` : ''}`
@@ -836,7 +865,7 @@
   function updateCounts() {
     const del = items.filter(it => S.dec[it.key] === 'd');
     $('stDel').textContent = del.length;
-    $('stSize').textContent = mode === 'phone' ? '—' : fmtSize(del.reduce((s, it) => s + it.size, 0));
+    $('stSize').textContent = (() => { const b = del.reduce((s, it) => s + (it.size || 0), 0); return mode === 'phone' && !b ? '—' : fmtSize(b); })();
     $('stKeep').textContent = items.length - del.length;
     $('deleteBtn').textContent = `מחק ${del.length} קבצים`;
     $('deleteBtn').disabled = !del.length;
@@ -933,7 +962,7 @@
       (p.count ? '&n=' + p.count : '') +
       (p.kind === 'pick' && p.range ? '&f=' + encodeURIComponent(p.range.from) + '&t=' + encodeURIComponent(p.range.to) +
         '&fd=' + encodeURIComponent(p.range.fromDay) + '&td=' + encodeURIComponent(p.range.toDay) +
-        (p.q ? '&qf=' + encodeURIComponent(p.q.from) + '&qt=' + encodeURIComponent(p.q.to) : '') : '') + '&';
+        (p.q ? '&qf=' + encodeURIComponent(p.q.from) + '&qt=' + encodeURIComponent(p.q.to) + '&qm=' + encodeURIComponent(p.q.m || 'a') : '') : '') + '&';
     const q = 'name=' + encodeURIComponent(scName()) +
       (payload && payload.length < URL_MAX ? '&input=text&text=' + encodeURIComponent(payload) : '');
     if (!canCallback) return 'shortcuts://run-shortcut?' + q;
@@ -1020,7 +1049,8 @@
       times: times.join('|'),
       tdict: Object.fromEntries(list.map(it => [it.ident || it.taken, '1'])),
       tlist: '|' + list.map(it => it.ident || it.taken).join('|') + '|',
-      ranges: ranges.join('|')
+      ranges: ranges.join('|'),
+      ...modeFlags((store.get('swc_batchq') || {}).m)
     });
     lastSent = list;
     $('payloadBox').value = lastPayload;
@@ -1048,7 +1078,9 @@
 
   // iPhone: the shortcut does everything itself
   // period chosen on the site; the shortcut sends that period in batches
-  const RANGE_KEY = 'swc_range2', N_KEY = 'swc_n';
+  const N_KEY = 'swc_n';
+  // each kind of cleaning keeps its own place in the gallery (and its own covered stretches)
+  const RK = (m = MODE) => 'swc_range2' + (m === 'a' ? '' : '_' + m);
   const batchN = () => { const n = +store.get(N_KEY); return [80, 120].includes(n) ? n : 80; };
   const markBatch = () => document.querySelectorAll('#batchSeg button').forEach(x => x.classList.toggle('on', +x.dataset.n === batchN()));
   document.querySelectorAll('#batchSeg button').forEach(b => b.onclick = () => { store.set(N_KEY, +b.dataset.n); markBatch(); });
@@ -1057,10 +1089,15 @@
   $('optTeaser').onchange = () => store.set('swc_vt', $('optTeaser').checked ? 1 : 0);
   const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   function openRange() {
-    const r = store.get(RANGE_KEY);
+    $('rangeMode').textContent = MODE === 'a' ? '' : MODES[MODE];
+    $('rangeMode').style.display = MODE === 'a' ? 'none' : '';
+    $('teaserRow').style.display = MODE === 'd' ? 'none' : '';
+    document.querySelectorAll('#rangePresets button').forEach(x => x.classList.remove('on'));
+    $('rFrom').value = $('rTo').value = '';
+    const r = store.get(RK());
     if (r) { $('rFrom').value = r.fromDay || ''; $('rTo').value = r.toDay || ''; }
     if (!$('rTo').value) $('rTo').value = isoDay(new Date());
-    if (!$('rFrom').value) { const d = new Date(); d.setMonth(d.getMonth() - 1); $('rFrom').value = isoDay(d); }
+    if (!$('rFrom').value) { const d = new Date(); d.setMonth(d.getMonth() - 1); $('rFrom').value = MODE === 's' || MODE === 'v' ? '2000-01-01' : isoDay(d); }
     show('s-range');
   }
   document.querySelectorAll('#rangePresets button').forEach(b => b.onclick = () => {
@@ -1078,14 +1115,14 @@
   $('rangeGo').onclick = () => {
     let f = $('rFrom').value || '2000-01-01', t = $('rTo').value || isoDay(new Date());
     if (f > t) [f, t] = [t, f];
-    store.set(RANGE_KEY, { fromDay: f, toDay: t, from: f + ' 00:00:00', to: t + ' 23:59:59' });
+    store.set(RK(), { fromDay: f, toDay: t, from: f + ' 00:00:00', to: t + ' 23:59:59' });
     launchLoad();
   };
   function launchLoad() {
-    const r = store.get(RANGE_KEY);
+    const r = store.get(RK());
     if (!r) return openRange();
     const n = batchN();
-    const q = { from: jumpCovered(r.next || r.from, r.to), to: r.to, n };
+    const q = { from: MODE === 'v' ? r.from : jumpCovered(r.next || r.from, r.to), to: r.to, n, m: MODE };
     const k = Math.random().toString(36).slice(2, 8);
     launch(loadPayload(q, k), { kind: 'pick', range: r, q, k });
   }
@@ -1098,6 +1135,7 @@
     const kept = [];
     for (const [key, v] of Object.entries(remembered)) {
       if (v !== 'k' || key.includes('#')) continue;
+      if (MODE === 'v' && !vidKeys[key]) continue;
       const bar = key.lastIndexOf('|'), tm = key.slice(bar + 1);
       if (tm.length === 19 && tm >= from && tm <= to) kept.push([tm, key]);
     }
@@ -1105,60 +1143,66 @@
     // the shortcut only looks at the first SCAN photos from `from`, so only the first SCAN kept ones can matter.
     // It finds "/<key>/" in this text (file names can't contain "/").
     const skipt = '/-/' + kept.slice(0, SCAN).map(([, key]) => key).join('/') + '/';
-    const o = { load: '1', from: q.from, to: q.to, allow, skipt, k, vt: store.get('swc_vt') !== 0 ? '1' : '' };
+    const o = { load: '1', from: q.from, to: q.to, allow, skipt, k, vt: store.get('swc_vt') !== 0 && q.m !== 'd' ? '1' : '' };
+    Object.assign(o, modeFlags(q.m));
     return JSON.stringify(o);
   }
-  const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
+  // which query the shortcut runs (load and delete send the same flags, so delete finds what load showed)
+  const modeFlags = (m) => m === 's' ? { shots: '1' } : m === 'v' ? { vids: '1' } : {};
+  const hasNext = () => !!(store.get(RK()) || {}).next;
   // the cleaning "project": where you are in the gallery, kept between visits
   // stretches of the gallery already gone through: every photo in them was swiped (or deleted).
   // A new cleaning jumps over them, so swiped photos never come back and each load still fills up.
-  const COV_KEY = 'swc_covered';
+  const CK = (m = MODE) => 'swc_covered' + (m === 'a' ? '' : '_' + m);
   function addCovered(a, b) {
     if (!a || !b || b <= a) return;
-    let list = (store.get(COV_KEY) || []).concat([[a, b]]).sort((x, y) => x[0] < y[0] ? -1 : 1), out = [];
+    let list = (store.get(CK()) || []).concat([[a, b]]).sort((x, y) => x[0] < y[0] ? -1 : 1), out = [];
     for (const [x, y] of list) {
       const last = out[out.length - 1];
       if (last && x.slice(0, 16) <= last[1]) { if (y > last[1]) last[1] = y; } else out.push([x, y]);
     }
-    store.set(COV_KEY, out);
+    store.set(CK(), out);
   }
   function jumpCovered(from, to) {
     let f = from;
     for (let moved = true; moved;) {
       moved = false;
-      for (const [a, b] of store.get(COV_KEY) || []) if (a.slice(0, 16) <= f.slice(0, 16) && b > f) { f = b; moved = true; }
+      for (const [a, b] of store.get(CK()) || []) if (a.slice(0, 16) <= f.slice(0, 16) && b > f) { f = b; moved = true; }
     }
     return f < to ? f : to;
   }
   function coverBatch(r) {
     const bq = store.get('swc_batchq');
-    if (mode !== 'phone' || !bq || !bq.from || !S || !items.length) return;
+    if (mode !== 'phone' || !bq || !bq.from || !S || !items.length || MODE === 'v') return;
     let i = 0; while (i < items.length && S.dec[items[i].key]) i++;
+    if (MODE === 'd') i = items.length;   // duplicates: the whole batch was looked at
     // all decided: everything the shortcut looked at; otherwise up to the last swiped photo
     const end = i === items.length ? (r.next || r.to) : (i ? items[i - 1].taken : '');
     addCovered(bq.from, end);
   }
   // first run of this version: what the current cleaning already went through counts as done
-  if (store.get(COV_KEY) == null) {
-    store.set(COV_KEY, []);
-    const r = store.get(RANGE_KEY);
+  if (store.get(CK()) == null) {
+    store.set(CK(), []);
+    const r = store.get(RK());
     if (r && r.from) addCovered(r.from, r.cur ? r.cur.from : r.next);
   }
   function closeBatch(deleted) {
-    const r = store.get(RANGE_KEY);
+    const bq = store.get('swc_batchq');
+    if (mode === 'phone' && bq && bq.m) setMode(bq.m);   // the batch's own cleaning
+    const r = store.get(RK());
     if (!r) return;
     try { coverBatch(r); } catch {}
     if (r.cur) { delete r.cur; r.reached = r.cursor || r.reached; if (!r.next) r.finished = true; }
     r.deleted = (r.deleted || 0) + (deleted || 0);
-    store.set(RANGE_KEY, r);
+    store.set(RK(), r);
   }
   function resumeProject() {
-    const r = store.get(RANGE_KEY);
+    const r = store.get(RK());
     if (!r) return openRange();
     if (r.cur) {   // reload the batch you were in the middle of
       r.next = r.cur.from;
       if (r.cur.cursor) { r.cursor = r.cur.cursor; r.edge = r.cur.edge || []; } else { delete r.cursor; delete r.edge; }
-      delete r.cur; store.set(RANGE_KEY, r);
+      delete r.cur; store.set(RK(), r);
     }
     launchLoad();
   }
@@ -1170,30 +1214,40 @@
     $('totalVidN').textContent = v.toLocaleString('he-IL');
     $('totalImgN').textContent = (n - v).toLocaleString('he-IL');
   }
+  // one "continue" card per kind of cleaning that is in progress (the one used last first)
   function showProject() {
     showTotal();
     $('waitCard').style.display = iPhoneLike && waitingPick() ? '' : 'none';
-    const r = store.get(RANGE_KEY);
-    const on = iPhoneLike && r && !r.finished && (r.cur || r.next);
-    $('projCard').style.display = on ? '' : 'none';
-    if (!on) return;
     const day = (s) => s ? s.split('-').reverse().join('.') : '';
     const short = (ms) => new Date(ms).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', year: 'numeric' });
-    $('projInfo').innerHTML = `<div class="nums">`
-      + `<div><b>${r.reached ? esc(short(r.reached)) : '—'}</b><span>הגעת עד</span></div>`
-      + `<div><b>${r.deleted || 0}</b><span>נמחקו</span></div></div>`
-      + `<p class="muted center" style="margin-top:8px">${esc(day(r.fromDay))} – ${esc(day(r.toDay))}</p>`;
+    const order = [MODE, ...Object.keys(MODES).filter(m => m !== MODE)];
+    let full = true;   // the first one as a card, the others as one-line buttons
+    $('projCards').innerHTML = !iPhoneLike ? '' : order.map(m => {
+      const r = store.get(RK(m));
+      if (!r || r.finished || !(r.cur || r.next)) return '';
+      if (!full) return `<button class="btn ghost" data-go="${m}">המשך: ${esc(m === 'a' ? 'הניקוי שלך' : MODES[m])}</button>`;
+      full = false;
+      return `<div class="card proj">
+        <h2>${m === 'a' ? 'הניקוי שלך' : esc(MODES[m])}</h2>
+        <div class="nums">`
+        + (m === 'v' ? '' : `<div><b>${r.reached ? esc(short(r.reached)) : '—'}</b><span>הגעת עד</span></div>`)
+        + `<div><b>${r.deleted || 0}</b><span>נמחקו</span></div></div>
+        <p class="muted center" style="margin-top:8px">${esc(day(r.fromDay))} – ${esc(day(r.toDay))}</p>
+        <button class="btn xl" data-go="${m}">המשך מאיפה שעצרתי</button></div>`;
+    }).join('');
+    $('projCards').querySelectorAll('[data-go]').forEach(b => b.onclick = () => { setMode(b.dataset.go); resumeProject(); });
   }
-  $('projGo').onclick = resumeProject;
+  document.querySelectorAll('#modeTools [data-mode]').forEach(b => b.onclick = () => { setMode(b.dataset.mode); openRange(); });
   $('waitGo').onclick = () => { show('s-load'); $('loadBtn').click(); };
   $('waitDrop').onclick = () => { store.set(PEND_KEY, null); showProject(); };
-  $('startIos').onclick = openRange;
+  $('startIos').onclick = () => { setMode('a'); openRange(); };
   $('howShortcut3').onclick = () => openSetup('s-start');
   $('resetSwipes').onclick = () => {
     if (!confirm('לאפס את כל ההחלקות?\nתמונות שהשארת בעבר יופיעו שוב ואפשר יהיה למחוק אותן.')) return;
     for (const k of Object.keys(remembered)) delete remembered[k];
     store.set(DEC_KEY, remembered);
-    store.set(COV_KEY, []);
+    Object.keys(MODES).forEach(m => store.set(CK(m), []));
+    store.set(VK_KEY, {});
     toast('ההחלקות אופסו ✓');
   };
   showProject();
@@ -1211,6 +1265,18 @@
     const m = String(s || '').trim().match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)$/);
     return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
   };
+  // "48.2 MB" / "1.3 GB" / "48,2 מ״ב" (Shortcuts writes File Size in the phone's language) → bytes
+  function parseSize(t) {
+    const m = String(t || '').match(/([\d.,]+)\s*(\S*)/);
+    if (!m) return 0;
+    let num = m[1];
+    num = /,\d{1,2}$/.test(num) ? num.replace(/\./g, '').replace(',', '.') : num.replace(/,/g, '');
+    const v = parseFloat(num);
+    if (!isFinite(v)) return 0;
+    const u = m[2].toUpperCase();
+    const mul = /^(GB|ג)/.test(u) ? 1024 ** 3 : /^(MB|מ)/.test(u) ? 1024 ** 2 : /^(KB|ק)/.test(u) ? 1024 : /^(TB)/.test(u) ? 1024 ** 4 : 1;
+    return Math.round(v * mul);
+  }
   function loadFromText(t) {
     // our own request is still on the clipboard: the shortcut hasn't written its answer yet
     if (/^\s*\{/.test(String(t || ''))) { showErr('קיצורים עוד עובד. כשיסיים, לחץ שוב "להתחיל להחליק".'); return; }
@@ -1241,7 +1307,8 @@
           if (head.slice(4, 8) === 'ftyp' && head.slice(8, 10) === 'qt') teaser = new Blob([teaser], { type: 'video/quicktime' });
           else if (head.slice(4, 8) !== 'ftyp') teaser = new Blob([teaser], { type: 'video/quicktime' });   // moov/wide/mdat/free...: a QuickTime movie
         }
-        list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'video', file: null, poster, teaser });
+        const sizeText = (parts[3] || '').trim();
+        list.push({ name: fmtDate(date), size: parseSize(sizeText), sizeText, date, taken: ms ? taken : '', ident, kind: 'video', file: null, poster, teaser });
         continue;
       }
       // only real pictures (JPEG / PNG / HEIC): anything else on the clipboard is not a card
@@ -1251,6 +1318,8 @@
       list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'image', file: blob });
     }
     const pend = store.get(PEND_KEY) || {};
+    if (pend.q && pend.q.m) setMode(pend.q.m);   // the kind of cleaning this load was for
+    const byDate = MODE !== 'v';   // big videos come biggest first, everything else in gallery order
     // an older run's list still on the clipboard (or the shortcut hasn't finished yet)
     if (nonce === null ? (!list.length || !!pend.k) : (pend.k && nonce && nonce !== pend.k)) {   // "start" alone = older shortcut
       showErr('קיצורים עוד עובד. כשיסיים, לחץ שוב "להתחיל להחליק".');
@@ -1267,20 +1336,20 @@
     });
     // Batches go oldest → newest. The next run starts at the minute where this one stopped
     // (Shortcuts ignores seconds), so drop what is older than that and what was shown already.
-    const r0 = store.get(RANGE_KEY);
+    const r0 = store.get(RK());
     const rawN = list.length, rawMax = rawN ? Math.max(...list.map(it => it.date)) : 0;
     const BATCH = (pend.q || {}).n || batchN();
-    const more = trailer ? (trailer.found >= SCAN || rawN >= BATCH) : rawN >= BATCH;
+    const more = byDate && trailer ? (trailer.found >= SCAN || rawN >= BATCH) : rawN >= BATCH;
     let upTo = trailer && trailer.last ? trailer.last : rawMax;
     const edgeOf = (c) => list.filter(it => it.date >= c - 60000).map(it => it.path);
-    if (r0 && r0.cursor) {
+    if (byDate && r0 && r0.cursor) {
       const edge = new Set(r0.edge || []);
       list = list.filter(it => it.date >= r0.cursor && !edge.has(it.path));
     }
-    if (!list.length && more && r0) {
+    if (!list.length && more && r0 && byDate) {
       // everything here was already shown or swiped: move on (never stand still)
       if (r0.cursor && upTo <= r0.cursor) upTo = Math.floor(r0.cursor / 60000) * 60000 + 60000;
-      r0.cursor = upTo; r0.edge = edgeOf(upTo); r0.next = fmtStamp(upTo); delete r0.cur; store.set(RANGE_KEY, r0);
+      r0.cursor = upTo; r0.edge = edgeOf(upTo); r0.next = fmtStamp(upTo); delete r0.cur; store.set(RK(), r0);
       store.set(PEND_KEY, null);
       if (pend.q && pend.q.from) addCovered(pend.q.from, fmtStamp(upTo));
       $('doneTitle').textContent = 'כבר מיינת את התמונות האלה ✓';
@@ -1291,7 +1360,7 @@
     }
     if (!list.length) {
       const wasPaging = !!(r0 && r0.cursor);
-      if (r0) { delete r0.next; delete r0.cursor; delete r0.edge; delete r0.cur; r0.finished = true; store.set(RANGE_KEY, r0); }
+      if (r0) { delete r0.next; delete r0.cursor; delete r0.edge; delete r0.cur; r0.finished = true; store.set(RK(), r0); }
       store.set(PEND_KEY, null);
       if (wasPaging || (trailer && trailer.found)) {
         $('doneTitle').textContent = 'סיימת את כל התקופה ✓';
@@ -1304,18 +1373,21 @@
     // the exact query of this batch: deleting re-runs it and picks cards by position
     store.set('swc_batchq', pend.q || null);
     store.set(PEND_KEY, null);
-    const r = store.get(RANGE_KEY);
+    const r = store.get(RK());
     if (r) {
       // this batch is "in progress" until it is deleted or skipped: "continue" reloads it
       r.cur = { from: (pend.q || {}).from || r.next || r.from, cursor: r.cursor || null, edge: r.edge || [] };
       r.reached = Math.max(...list.map(it => it.date));
       delete r.finished;
-      if (more) { r.cursor = upTo; r.edge = edgeOf(upTo); r.next = fmtStamp(upTo); }
+      if (more && !byDate) r.next = r.from;   // the same query again: what you swiped is skipped, deleted ones are gone
+      else if (more) { r.cursor = upTo; r.edge = edgeOf(upTo); r.next = fmtStamp(upTo); }
       else { delete r.next; delete r.cursor; delete r.edge; }
-      store.set(RANGE_KEY, r);
+      store.set(RK(), r);
     }
-    list.sort((a, b) => a.date - b.date);
+    if (byDate) list.sort((a, b) => a.date - b.date);
     // photos already kept in an earlier session don't come back (until "reset swipes")
+    list.forEach(it => { if (it.kind === 'video' && remembered[it.path] && !vidKeys[it.path]) vidKeys[it.path] = 1; });
+    store.set(VK_KEY, vidKeys);
     const fresh = list.filter(it => remembered[it.path] !== 'k');
     if (!fresh.length) {
       closeBatch(0);
@@ -1328,8 +1400,9 @@
     }
     list = fresh;
     mode = 'phone';
-    $('hdr').textContent = '';
+    $('hdr').textContent = MODE === 'a' ? '' : MODES[MODE];
     begin(list);
+    if (MODE === 'd') showDups();
     // an older shortcut answers "start" without the request id: it has no teasers and no skipping
     if (nonce === '') {
       const e = $('err');
@@ -1397,12 +1470,13 @@
     const k = qs.get('k');
     if (k && pend.kind !== k) {
       pend = { kind: k, count: Number(qs.get('n')) || 0, t: Date.now() };
-      if (qs.get('qf')) pend.q = { from: qs.get('qf'), to: qs.get('qt') };
+      if (qs.get('qf')) pend.q = { from: qs.get('qf'), to: qs.get('qt'), m: qs.get('qm') || 'a' };
+      if (pend.q) setMode(pend.q.m);
       if (k === 'pick') store.set(PEND_KEY, pend);
     }
     // opened in another browser: bring the chosen period along, so "next batch" works here too
-    if (k === 'pick' && qs.get('f') && !store.get(RANGE_KEY))
-      store.set(RANGE_KEY, { from: qs.get('f'), to: qs.get('t'), fromDay: qs.get('fd'), toDay: qs.get('td') });
+    if (k === 'pick' && qs.get('f') && !store.get(RK()))
+      store.set(RK(), { from: qs.get('f'), to: qs.get('t'), fromDay: qs.get('fd'), toDay: qs.get('td') });
     if (sc === 'ok') {
       if (pend.kind === 'pick') {
         fromCallback = true;
@@ -1453,7 +1527,120 @@
     saveDecisions();
     showReview();
   };
-  $('backToSwipe').onclick = () => { show('s-swipe'); renderDeck(); };
+  $('backToSwipe').onclick = () => { if (mode === 'phone' && MODE === 'd' && dupGroups) return renderDups(); show('s-swipe'); renderDeck(); };
+
+  // ---------- duplicates: near-identical photos taken one after another (bursts) ----------
+  // Each preview gets a tiny fingerprint (difference hash) and a sharpness score. Neighbours in
+  // time whose fingerprints are close form a group; the sharpest one is kept, the rest are marked.
+  async function photoSig(blob) {
+    const u = URL.createObjectURL(blob);
+    try {
+      const img = new Image(); img.src = u; await img.decode();
+      const w = img.naturalWidth || 1, h = img.naturalHeight || 1;
+      const W = 128, H = Math.max(8, Math.min(256, Math.round(W * h / w)));
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const cx = cv.getContext('2d', { willReadFrequently: true });
+      cx.imageSmoothingQuality = 'high';
+      cx.drawImage(img, 0, 0, W, H);
+      img.src = '';
+      const px = cx.getImageData(0, 0, W, H).data, g = new Float32Array(W * H);
+      let sum = 0;
+      for (let i = 0; i < W * H; i++) { g[i] = px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114; sum += g[i]; }
+      // sharpness: variance of the Laplacian
+      let n = 0, m1 = 0, m2 = 0;
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+        const i = y * W + x, l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - W] - g[i + W];
+        n++; m1 += l; m2 += l * l;
+      }
+      const sharp = n ? m2 / n - (m1 / n) ** 2 : 0;
+      const mean = sum / (W * H);
+      // difference hash: 9x8 grey, each pixel brighter than its right neighbour?
+      const sm = document.createElement('canvas'); sm.width = 9; sm.height = 8;
+      const sx = sm.getContext('2d', { willReadFrequently: true });
+      sx.imageSmoothingQuality = 'high'; sx.drawImage(cv, 0, 0, 9, 8);
+      const d = sx.getImageData(0, 0, 9, 8).data, bits = [];
+      const lum = (x, y) => { const i = (y * 9 + x) * 4; return d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; };
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits.push(lum(x, y) > lum(x + 1, y) ? 1 : 0);
+      cv.width = cv.height = sm.width = sm.height = 0;
+      // too dark or blown out counts against a photo
+      return { bits, ratio: w / h, score: sharp * (1 - Math.min(0.6, Math.abs(mean - 128) / 213)) };
+    } catch { return null; } finally { URL.revokeObjectURL(u); }
+  }
+  const hamming = (a, b) => { let n = 0; for (let i = 0; i < 64; i++) n += a[i] !== b[i]; return n; };
+  function groupDups(list) {
+    const groups = [];
+    let cur = null, prev = null;
+    for (const it of list) {
+      if (!it.sig) { cur = prev = null; continue; }
+      const gap = prev ? Math.abs(it.date - prev.date) : Infinity;
+      const dist = prev ? hamming(it.sig.bits, prev.sig.bits) : 64;
+      const sameShape = prev && Math.abs(Math.log(it.sig.ratio / prev.sig.ratio)) < 0.1;
+      if (prev && sameShape && ((gap <= 60000 && dist <= 12) || (gap <= 3000 && dist <= 20))) {
+        if (!cur) { cur = [prev]; groups.push(cur); }
+        cur.push(it);
+      } else cur = null;
+      prev = it;
+    }
+    return groups.map(g => {
+      const best = g.reduce((a, b) => b.sig.score > a.sig.score ? b : a);
+      return { keys: g.map(it => it.key), best: best.key, del: new Set(g.filter(it => it !== best).map(it => it.key)) };
+    });
+  }
+  async function showDups() {
+    const imgs = items.filter(it => it.kind === 'image' && it.file);
+    loading('מחפש כפילויות…');
+    for (let i = 0; i < imgs.length; i++) {
+      if (!imgs[i].sig) imgs[i].sig = await photoSig(imgs[i].file);
+      if (i % 5 === 4) { $('loadingText').textContent = `מחפש כפילויות… ${i + 1}/${imgs.length}`; await new Promise(r => setTimeout(r, 0)); }
+    }
+    dupGroups = groupDups(items.filter(it => it.kind === 'image').sort((a, b) => a.date - b.date));
+    renderDups();
+  }
+  function renderDups() {
+    show('s-dups');
+    const byKey = new Map(items.map(it => [it.key, it]));
+    const n = dupGroups.length;
+    $('dupTitle').textContent = n === 1 ? 'קבוצה אחת של כפילויות' : n ? `${n} קבוצות של כפילויות` : 'לא נמצאו כפילויות';
+    $('dupSub').textContent = n ? '⭐ נשארת · 🗑 נמחקת · לחיצה מחליפה' : 'אין כאן תמונות כמעט זהות.';
+    $('dupList').innerHTML = dupGroups.map((g, gi) => `<div class="dgroup">` + g.keys.map(k => {
+      const it = byKey.get(k), del = g.del.has(k);
+      return `<div class="cell${del ? '' : ' keep'}" data-g="${gi}" data-k="${esc(k)}"><img alt="" data-thumb="${esc(k)}"${thumbs.get(k) ? ` src="${thumbs.get(k)}"` : ''}>`
+        + `<div class="badge">${del ? '🗑' : (k === g.best ? '⭐' : '♥')}</div></div>`;
+    }).join('') + `</div>`).join('');
+    $('dupList').querySelectorAll('.cell').forEach(c => c.onclick = () => {
+      const g = dupGroups[+c.dataset.g], k = c.dataset.k;
+      if (g.del.has(k)) g.del.delete(k); else g.del.add(k);
+      const del = g.del.has(k);
+      c.classList.toggle('keep', !del);
+      c.querySelector('.badge').textContent = del ? '🗑' : (k === g.best ? '⭐' : '♥');
+      dupCount();
+    });
+    dupCount();
+    $('dupNext').style.display = hasNext() ? '' : 'none';
+    (async () => {   // small thumbnails, one at a time
+      for (const g of dupGroups) for (const k of g.keys) {
+        if (!$('s-dups').classList.contains('active')) return;
+        const it = byKey.get(k);
+        if (!it || !it.file) continue;
+        if (!thumbs.has(k)) thumbs.set(k, await makeThumb(it.file));
+        const el = [...$('dupList').querySelectorAll('img[data-thumb]')].find(x => x.dataset.thumb === k);
+        if (el && thumbs.get(k)) el.src = thumbs.get(k);
+      }
+    })();
+  }
+  function dupCount() {
+    const n = dupGroups.reduce((s, g) => s + g.del.size, 0);
+    $('dupGo').textContent = `מחק ${n} כפילויות`;
+    $('dupGo').style.display = dupGroups.length ? '' : 'none';
+    $('dupGo').disabled = !n;
+  }
+  $('dupGo').onclick = () => {
+    for (const g of dupGroups) for (const k of g.keys) S.dec[k] = g.del.has(k) ? 'd' : 'k';
+    saveDecisions();
+    showReview();
+  };
+  $('dupNext').onclick = () => { closeBatch(0); launchLoad(); };
+  $('dupHome').onclick = () => show('s-start');
   $('restart').onclick = reset;
   $('again').onclick = reset;
 
