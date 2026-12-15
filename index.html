@@ -168,6 +168,12 @@
       <p class="center">מחליקים ימינה על מה שנשאר ושמאלה על מה שנמחק. בסוף רואים את כל מה שסימנת, מתקנים אם צריך, ומוחקים בבת אחת.</p>
     </div>
 
+    <div class="card" id="waitCard" style="display:none">
+      <h2>יש טעינה שממתינה</h2>
+      <button class="btn" id="waitGo">להתחיל להחליק</button>
+      <button class="btn ghost" id="waitDrop">בטל את הטעינה</button>
+    </div>
+
     <div class="card proj" id="projCard" style="display:none">
       <h2>הניקוי שלך</h2>
       <div id="projInfo"></div>
@@ -944,23 +950,39 @@
       try { const o = JSON.parse(payload); o.back = BACK_URL; payload = JSON.stringify(o); } catch {}
     }
     store.set(PEND_KEY, Object.assign({ payload, t: Date.now() }, pending));
+    awaiting = !!pending && pending.kind === 'pick';
     // also on the clipboard: if the request is too long for the link, the shortcut reads it from there
     if (payload.startsWith('{') && payload.length >= URL_MAX) copyText(payload);
     const url = shortcutUrl(payload, pending);
     $('sentAgain').href = url;
     try { window.top.location.href = url; } catch { location.href = url; }
   }
-  // back in the app without a return link (home-screen web app, or the link opened elsewhere)
+  // a load that was sent to the shortcut and not opened yet
+  let awaiting = false;   // launched from this very page, and we haven't come back from it yet
+  function waitingPick() {
+    const p = store.get(PEND_KEY);
+    return p && p.kind === 'pick' && Date.now() - (p.t || 0) < 30 * 60000 ? p : null;
+  }
+  // back in the app without a return link (home-screen web app, or the link opened elsewhere).
+  // Only the first return from a load opens the "photos ready" screen. Any other entry lands on
+  // the home screen, where an unopened load waits as a card (the shortcut may have been stopped).
   function resumePending() {
-    const pend = store.get(PEND_KEY);
-    if (!pend || Date.now() - (pend.t || 0) < 1500 || Date.now() - pend.t > 30 * 60000) return;
     const active = document.querySelector('.screen.active')?.id;
-    if (pend.kind === 'pick' && active !== 's-swipe') { if (active !== 's-load') show('s-load'); autoLoad(); }
-    else if (pend.kind === 'ping' && active === 's-setup') {
+    const pend = store.get(PEND_KEY);
+    if (pend && Date.now() - (pend.t || 0) < 1500) return;
+    if (awaiting) {
+      awaiting = false;
+      if (waitingPick() && active !== 's-swipe') { show('s-load'); autoLoad(); return; }
+    }
+    if (active === 's-start') showProject();
+    else if (active === 's-load' && !fromCallback && !$('loadBox').value) show('s-start');
+    if (pend && pend.kind === 'ping' && active === 's-setup' && Date.now() - pend.t < 30 * 60000) {
       store.set(PEND_KEY, null);
       $('pingStatus').innerHTML = '<p class="ok">אם קיצורים נפתח ולא הופיעה שגיאה, הוא מותקן ועובד ✓</p>';
     }
+    fromCallback = false;
   }
+  let fromCallback = false;   // this page was just opened by the shortcut's return link
   // try to show the photos without a tap (Safari may refuse to read the clipboard without one)
   async function autoLoad() {
     try {
@@ -1144,6 +1166,7 @@
   }
   function showProject() {
     showTotal();
+    $('waitCard').style.display = iPhoneLike && waitingPick() ? '' : 'none';
     const r = store.get(RANGE_KEY);
     const on = iPhoneLike && r && !r.finished && (r.cur || r.next);
     $('projCard').style.display = on ? '' : 'none';
@@ -1156,6 +1179,8 @@
       + `<p class="muted center" style="margin-top:8px">${esc(day(r.fromDay))} – ${esc(day(r.toDay))}</p>`;
   }
   $('projGo').onclick = resumeProject;
+  $('waitGo').onclick = () => { show('s-load'); $('loadBtn').click(); };
+  $('waitDrop').onclick = () => { store.set(PEND_KEY, null); showProject(); };
   $('startIos').onclick = openRange;
   $('howShortcut3').onclick = () => openSetup('s-start');
   $('resetSwipes').onclick = () => {
@@ -1312,7 +1337,7 @@
     loadFromText(t);
   };
   $('loadBox').oninput = () => { if ($('loadBox').value.includes('|')) loadFromText($('loadBox').value); };
-  $('loadAgain').onclick = openRange;
+  $('loadAgain').onclick = () => { $('loadBox').value = ''; show('s-start'); };
 
   // installation test
   $('pingBtn').onclick = () => {
@@ -1347,7 +1372,7 @@
     show('s-fix');
   }
   $('fixInstall').onclick = () => openSetup('s-start');
-  $('fixHome').onclick = () => show('s-start');
+  $('fixHome').onclick = () => { if (waitingPick()) store.set(PEND_KEY, null); show('s-start'); };   // the load failed: nothing is waiting
   $('fixRetry').onclick = () => {
     const pend = store.get(PEND_KEY);
     if (pend && pend.kind === 'pick') return launchPick();
@@ -1374,6 +1399,7 @@
       store.set(RANGE_KEY, { from: qs.get('f'), to: qs.get('t'), fromDay: qs.get('fd'), toDay: qs.get('td') });
     if (sc === 'ok') {
       if (pend.kind === 'pick') {
+        fromCallback = true;
         show('s-load');
       } else if (pend.kind === 'ping') {
         store.set(PEND_KEY, null);
