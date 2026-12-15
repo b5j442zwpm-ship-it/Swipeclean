@@ -180,16 +180,16 @@ fr_g = uid()
 actions.append(action("conditional", GroupingIdentifier=fr_g, WFControlFlowMode=0, WFCondition=100,
                       WFInput={"Type": "Variable", "Variable": att(out(gi_u, "Images"))}))
 vr_u = uid()
-actions.append(action("image.resize", UUID=vr_u, WFImage=att(out(gi_u, "Images")), WFImageResizeWidth="1080"))
+actions.append(action("image.resize", UUID=vr_u, WFImage=att(out(gi_u, "Images")), WFImageResizeWidth="720"))
 vc_u = uid()
 actions.append(action("image.convert", UUID=vc_u, WFInput=att(out(vr_u, "Resized Image")), WFImageFormat="JPEG",
-                      WFImageCompressionQuality=0.6, WFImagePreserveMetadata=False))
+                      WFImageCompressionQuality=0.5, WFImagePreserveMetadata=False))
 vb_u = uid()
 actions.append(action("base64encode", UUID=vb_u, WFInput=att(out(vc_u, "Converted Image")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
 actions.append(action("setvariable", WFVariableName="Poster", WFInput=att(out(vb_u, "Base64 Encoded"))))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=fr_g, WFControlFlowMode=2))
-# teaser: short videos (up to 30 s) re-encoded at the smallest size and double speed.
+# teaser: short videos (up to 15 s) re-encoded at the smallest size and double speed.
 # Encode Media takes its video in WFMedia; size and speed are fixed menu values (no trim exists
 # without a screen). Longer videos keep only the still frame, so the clipboard stays small.
 te_u = uid()
@@ -203,7 +203,7 @@ actions.append(action("conditional", GroupingIdentifier=vt_g, WFControlFlowMode=
 ds_u = uid()
 actions.append(action("math", UUID=ds_u, WFInput=att(var("Repeat Item", "Duration")), WFMathOperation="÷", WFMathOperand=1))
 du_g = uid()
-actions.append(action("conditional", GroupingIdentifier=du_g, WFControlFlowMode=0, WFCondition=0, WFNumberValue=31,
+actions.append(action("conditional", GroupingIdentifier=du_g, WFControlFlowMode=0, WFCondition=0, WFNumberValue=16,
                       WFInput={"Type": "Variable", "Variable": att(out(ds_u, "Calculation Result"))}))
 em_u = uid()
 actions.append(action("encodemedia", UUID=em_u, WFMedia=att(var("Repeat Item")), WFMediaAudioOnly=False,
@@ -221,10 +221,10 @@ actions.append(action("gettext", UUID=tvt_u, WFTextActionText={
 actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tvt_u, "Text"))))
 actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
 r_u = uid()
-actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="1080"))
+actions.append(action("image.resize", UUID=r_u, WFImage=att(var("Repeat Item")), WFImageResizeWidth="720"))
 c_u = uid()
 actions.append(action("image.convert", UUID=c_u, WFInput=att(out(r_u, "Resized Image")), WFImageFormat="JPEG",
-                      WFImageCompressionQuality=0.6, WFImagePreserveMetadata=False))
+                      WFImageCompressionQuality=0.5, WFImagePreserveMetadata=False))
 b_u = uid()
 actions.append(action("base64encode", UUID=b_u, WFInput=att(out(c_u, "Converted Image")),
                       WFEncodeMode="Encode", WFBase64LineBreakMode="None"))
