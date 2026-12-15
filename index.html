@@ -113,7 +113,9 @@
   body:not(.ios) .ios-only{display:none !important}
   .totalDel{margin-top:10px;display:flex;flex-direction:column;align-items:center;background:var(--card,#1b1e24);border-radius:18px;padding:10px 22px}
   .totalDel b{font-size:34px;font-weight:800;color:var(--red)}
-  .totalDel span{font-size:15px;opacity:.8}
+  .totalDel>span{font-size:15px;opacity:.8}
+  .totalDel .split{display:flex;gap:18px;margin-top:6px;font-size:15px}
+  .totalDel .split b{font-size:17px;color:inherit}
   .hero{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px 0 4px}
   .hero .logoBig{font-size:40px;font-weight:800;letter-spacing:-1px}
   .hero .logoBig span{color:var(--red)}
@@ -161,7 +163,8 @@
       <small>אם זה נפתח שוב בתוך האפליקציה: לחץ על <b>⋯</b> או על סמל השיתוף ובחר <b>פתח בספארי</b>, או העתק לספארי: <span dir="ltr">b5j442zwpm-ship-it.github.io/Swipeclean</span></small>
     </div>
     <div class="hero ios-only"><div class="big">🧹</div><h1 class="center" style="margin:0">מנקים את הגלריה</h1>
-      <div class="totalDel" id="totalDel" style="display:none"><b id="totalDelN">0</b><span>תמונות מחקת עד היום</span></div></div>
+      <div class="totalDel" id="totalDel" style="display:none"><b id="totalDelN">0</b><span>מחקת עד היום</span>
+        <div class="split"><span>📷 <b id="totalImgN">0</b> תמונות</span><span>🎬 <b id="totalVidN">0</b> סרטונים</span></div></div></div>
     <div class="desk">
       <div class="big" style="margin-top:8px">🧹</div>
       <h1 class="center">מנקים את הגלריה בהחלקה</h1>
@@ -445,7 +448,7 @@
   window.__swc = () => ({ items, S });   // for tests
   const DEC_KEY = 'swc_decisions';
   // all photos ever deleted with the app (never reset); starts from what the current cleaning already counted
-  const TOTAL_KEY = 'swc_total_del';
+  const TOTAL_KEY = 'swc_total_del', VID_KEY = 'swc_total_vid';
   const totalDeleted = () => { const t = store.get(TOTAL_KEY); if (typeof t === 'number') return t;
     const r = store.get('swc_range2'); return (r && r.deleted) || 0; };   // remembered across visits, keyed by file identity
   const remembered = store.get(DEC_KEY) || {};
@@ -1024,12 +1027,13 @@
     await copyText(lastPayload);
     $('sentSub').textContent = `שלחתי ${list.length} תמונות לקיצור הדרך ${scName()}. האייפון יראה כמה תמונות נמצאו וישאל אם למחוק. אשר, ואז חזור לכאן.`;
     show('s-sent');
-    launch(lastPayload, { kind: 'delete', keys: list.map(it => it.key), count: list.length, bytes: list.reduce((n, it) => n + it.size, 0) });
+    launch(lastPayload, { kind: 'delete', keys: list.map(it => it.key), count: list.length, bytes: list.reduce((n, it) => n + it.size, 0), vids: list.filter(it => it.kind === 'video').length });
   };
   $('sentAgain').onclick = () => { copyText(lastPayload); };
   $('sentBack').onclick = showReview;
-  function finishDeleted(keys, count, bytes) {
+  function finishDeleted(keys, count, bytes, vids) {
     store.set(TOTAL_KEY, totalDeleted() + (count || 0));
+    store.set(VID_KEY, (+store.get(VID_KEY) || 0) + (vids || 0));
     keys.forEach(k => delete remembered[k]);
     store.set(DEC_KEY, remembered);
     store.set(PEND_KEY, null);
@@ -1040,7 +1044,7 @@
     $('nextBatch2').style.display = hasNext() ? '' : 'none';
     show('s-done');
   }
-  $('sentDone').onclick = () => finishDeleted(lastSent.map(it => it.key), lastSent.length, lastSent.reduce((s, it) => s + it.size, 0));
+  $('sentDone').onclick = () => finishDeleted(lastSent.map(it => it.key), lastSent.length, lastSent.reduce((s, it) => s + it.size, 0), lastSent.filter(it => it.kind === 'video').length);
 
   // iPhone: the shortcut does everything itself
   // period chosen on the site; the shortcut sends that period in batches
@@ -1098,11 +1102,10 @@
       if (tm.length === 19 && tm >= from && tm <= to) kept.push([tm, key]);
     }
     kept.sort((a, b) => a[0] < b[0] ? -1 : 1);
-    const skip = { '-': '1' };
-    // the shortcut only looks at the first SCAN photos from `from`, so only the first SCAN kept ones can matter
-    for (const [, key] of kept.slice(0, SCAN)) skip[key] = '1';
-    const o = { load: '1', from: q.from, to: q.to, allow, skip, k };
-    if (store.get('swc_vt') !== 0) o.vt = '1';
+    // the shortcut only looks at the first SCAN photos from `from`, so only the first SCAN kept ones can matter.
+    // It finds "/<key>/" in this text (file names can't contain "/").
+    const skipt = '/-/' + kept.slice(0, SCAN).map(([, key]) => key).join('/') + '/';
+    const o = { load: '1', from: q.from, to: q.to, allow, skipt, k, vt: store.get('swc_vt') !== 0 ? '1' : '' };
     return JSON.stringify(o);
   }
   const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
@@ -1163,6 +1166,9 @@
     const n = totalDeleted();
     $('totalDel').style.display = n > 0 ? '' : 'none';
     $('totalDelN').textContent = n.toLocaleString('he-IL');
+    const v = Math.min(+store.get(VID_KEY) || 0, n);   // videos are counted since this version; earlier ones are in the photos
+    $('totalVidN').textContent = v.toLocaleString('he-IL');
+    $('totalImgN').textContent = (n - v).toLocaleString('he-IL');
   }
   function showProject() {
     showTotal();
@@ -1406,7 +1412,7 @@
         openSetup('s-start');
         $('pingStatus').innerHTML = '<p class="ok">✓ קיצור הדרך מותקן ועובד. אפשר להתחיל לנקות!</p>';
       } else if (pend.kind === 'delete') {
-        finishDeleted(pend.keys || [], pend.count || 0, pend.bytes || 0);
+        finishDeleted(pend.keys || [], pend.count || 0, pend.bytes || 0, pend.vids || 0);
       }
     } else if (sc === 'cancel' && pend.kind === 'ping') {
       store.set(PEND_KEY, null);
