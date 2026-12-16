@@ -1,12 +1,13 @@
 import SwiftUI
 import Photos
+import AVFoundation
 
 // MARK: - Root
 
 struct RootView: View {
     @EnvironmentObject var store: PhotoStore
     @State private var screen: Screen = .start
-    enum Screen { case start, swipe, review, months }
+    enum Screen { case start, swipe, review, months, dups }
 
     var body: some View {
         ZStack {
@@ -18,6 +19,7 @@ struct RootView: View {
                 case .swipe: SwipeView(go: { screen = $0 })
                 case .review: ReviewView(go: { screen = $0 })
                 case .months: MonthsView(go: { screen = $0 })
+                case .dups: DupsView(go: { screen = $0 })
                 }
             case .limited:
                 LimitedView()
@@ -26,6 +28,29 @@ struct RootView: View {
             default:
                 DeniedView()
             }
+            if let msg = store.busy {
+                BusyOverlay(text: msg, progress: store.progress)
+            }
+        }
+    }
+}
+
+struct BusyOverlay: View {
+    let text: String
+    let progress: Double
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.6).ignoresSafeArea()
+            VStack(spacing: 14) {
+                if progress > 0 {
+                    ProgressView(value: progress).frame(width: 200)
+                    Text("\(Int(progress * 100))%").font(.caption).foregroundStyle(Theme.muted)
+                } else {
+                    ProgressView().controlSize(.large)
+                }
+                Text(text).font(.headline)
+            }
+            .padding(28).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 22))
         }
     }
 }
@@ -127,38 +152,74 @@ struct StartView: View {
     let go: (RootView.Screen) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack { Header(); Spacer() }
-            Text("ניקוי הגלריה").font(.system(size: 28, weight: .heavy))
-            Text("האפליקציה עוברת על כל התמונות באייפון. מה שכבר מיינת לא יחזור, אז אפשר לעצור באמצע ולהמשיך אחר כך.")
-                .foregroundStyle(Theme.muted)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack { Header(); Spacer() }
+                Text("ניקוי הגלריה").font(.system(size: 30, weight: .heavy))
 
-            VStack(alignment: .leading, spacing: 14) {
-                Toggle("לכלול גם סרטונים", isOn: $store.includeVideos)
-                Text("סדר").foregroundStyle(Theme.muted).font(.subheadline)
-                Picker("סדר", selection: $store.order) {
-                    ForEach(SortOrder.allCases) { Text($0.label).tag($0) }
-                }.pickerStyle(.segmented)
-            }
-            .padding(18).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
+                if store.totalPhotos + store.totalVideos > 0 {
+                    HStack(spacing: 10) {
+                        stat("📷 \(store.totalPhotos)", "תמונות נמחקו")
+                        stat("🎬 \(store.totalVideos)", "סרטונים נמחקו")
+                        if store.totalBytes > 0 { stat(formatBytes(store.totalBytes), "פונו") }
+                    }
+                }
+                if let msg = store.lastResult {
+                    Text(msg).foregroundStyle(Theme.green).font(.subheadline)
+                }
+                if store.deleteCount > 0 {
+                    BigButton(title: "🗑 \(store.deleteCount) מסומנים – לסיכום ולמחיקה", color: Theme.red, fg: .white) { go(.review) }
+                }
 
-            if store.deleteCount > 0 {
-                Text("יש \(store.deleteCount) תמונות שסימנת למחיקה ועוד לא נמחקו.")
-                    .foregroundStyle(Theme.amber).font(.subheadline)
+                BigButton(title: "כל הגלריה ברצף") { run(.all, then: .swipe) }
+                GhostButton(title: "לפי שנים וחודשים") {
+                    Task { await store.scanMonths(); go(.months) }
+                }
+                HStack(spacing: 10) {
+                    quick("📱", "צילומי מסך") { run(.shots, then: .swipe) }
+                    quick("🎬", "סרטונים כבדים") { run(.bigVideos, then: .swipe) }
+                    quick("👯", "כפילויות") { run(.dups, then: .dups) }
+                }
+
+                VStack(alignment: .leading, spacing: 14) {
+                    Toggle("לכלול גם סרטונים", isOn: $store.includeVideos)
+                    Picker("סדר", selection: $store.order) {
+                        ForEach(SortOrder.allCases) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented)
+                }
+                .padding(18).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
+
+                Button("אפס החלקות") { store.resetAll() }
+                    .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
             }
-            if let msg = store.lastResult {
-                Text(msg).foregroundStyle(Theme.green).font(.subheadline)
-            }
-            Spacer()
-            BigButton(title: "לפי שנים וחודשים") { store.scanMonths(); go(.months) }
-            GhostButton(title: "כל הגלריה ברצף") { store.loadLibrary(); go(.swipe) }
-            if store.deleteCount > 0 {
-                GhostButton(title: "לסיכום ולמחיקה") { go(.review) }
-            }
-            Button("להתחיל מאפס (לשכוח מה כבר מיינתי)") { store.resetAll() }
-                .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
+            .padding(22)
         }
-        .padding(22)
+    }
+
+    private func run(_ m: Mode, then s: RootView.Screen) {
+        store.lastResult = nil
+        Task { await store.start(m); go(s) }
+    }
+
+    private func quick(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Text(icon).font(.system(size: 30))
+                Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 16)
+            .background(Theme.panel2).clipShape(RoundedRectangle(cornerRadius: 18))
+        }
+    }
+
+    private func stat(_ n: String, _ l: String) -> some View {
+        VStack(spacing: 2) {
+            Text(n).font(.system(size: 19, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
+            Text(l).font(.caption).foregroundStyle(Theme.muted)
+        }
+        .frame(maxWidth: .infinity).padding(12)
+        .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 16))
     }
 }
 
@@ -172,11 +233,15 @@ struct SwipeView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            if let m = store.currentMonth {
-                HStack {
-                    Button { store.scanMonths(); go(.months) } label: { Label("חודשים", systemImage: "chevron.right") }
+            HStack {
+                if let m = store.currentMonth {
+                    Button { Task { await store.scanMonths(); go(.months) } } label: { Label("חודשים", systemImage: "chevron.right") }
                     Spacer()
                     Text("\(m.title) \(String(m.year))").font(.headline)
+                } else {
+                    Button { go(.start) } label: { Label("בית", systemImage: "chevron.right") }
+                    Spacer()
+                    Text(store.mode.title).font(.headline)
                 }
             }
             HStack {
@@ -189,11 +254,11 @@ struct SwipeView: View {
 
             ZStack {
                 if let next = store.next {
-                    Card(asset: next).scaleEffect(0.95).offset(y: 12).brightness(-0.25)
+                    Card(asset: next, size: store.sizes[next.localIdentifier]).scaleEffect(0.95).offset(y: 12).brightness(-0.25)
                         .id(next.localIdentifier + "-under")
                 }
                 if let cur = store.current {
-                    Card(asset: cur, dx: drag.width)
+                    Card(asset: cur, dx: drag.width, size: store.sizes[cur.localIdentifier], playing: true)
                         .id(cur.localIdentifier)
                         .offset(x: drag.width, y: drag.height * 0.3)
                         .rotationEffect(.degrees(Double(drag.width) / 18))
@@ -258,18 +323,37 @@ struct SwipeView: View {
 }
 
 struct Card: View {
+    @EnvironmentObject var store: PhotoStore
     let asset: PHAsset
     var dx: CGFloat = 0
+    var size: Int64? = nil
+    var playing = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            AssetImage(asset: asset, fill: false)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.black)
+            ZStack {
+                AssetImage(asset: asset, fill: false, target: PhotoStore.cardTarget)
+                if playing && asset.mediaType == .video {
+                    VideoLayer(asset: asset, muted: !store.videoSound)
+                        .allowsHitTesting(false)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
+            .overlay(alignment: .bottomLeading) {
+                if playing && asset.mediaType == .video {
+                    Button { store.videoSound.toggle() } label: {
+                        Image(systemName: store.videoSound ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                            .font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 40, height: 40).background(Color.black.opacity(0.55)).clipShape(Circle())
+                    }.padding(12)
+                }
+            }
             VStack(alignment: .trailing, spacing: 4) {
                 Text(dateText).font(.headline)
                 HStack(spacing: 10) {
-                    if asset.mediaType == .video { Text("🎬 סרטון") }
+                    if asset.mediaType == .video { Text("🎬 " + duration) }
+                    if let size, size > 0 { Text(formatBytes(size)).foregroundStyle(Theme.amber) }
                     if asset.isFavorite { Text("♥ מועדף") }
                     Text("\(asset.pixelWidth)×\(asset.pixelHeight)")
                 }.font(.caption).foregroundStyle(Theme.muted)
@@ -283,6 +367,11 @@ struct Card: View {
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08)))
         .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
+    }
+
+    private var duration: String {
+        let t = Int(asset.duration.rounded())
+        return String(format: "%d:%02d", t / 60, t % 60)
     }
 
     private var dateText: String {
@@ -306,6 +395,7 @@ struct Card: View {
 struct AssetImage: View {
     let asset: PHAsset
     var fill: Bool
+    var target: CGSize? = nil
     @State private var image: UIImage?
 
     var body: some View {
@@ -327,26 +417,74 @@ struct AssetImage: View {
 
     private func load(size: CGSize) async {
         let scale = UIScreen.main.scale
-        let target = CGSize(width: max(size.width, 100) * scale, height: max(size.height, 100) * scale)
-        let opts = PHImageRequestOptions()
-        opts.deliveryMode = .opportunistic
-        opts.isNetworkAccessAllowed = true   // photos stored in iCloud
-        opts.resizeMode = .fast
-        for await img in imageStream(target: target, opts: opts) {
+        let t = target ?? CGSize(width: max(size.width, 100) * scale, height: max(size.height, 100) * scale)
+        let opts = target != nil ? PhotoStore.cardOptions : {
+            let o = PHImageRequestOptions()
+            o.deliveryMode = .opportunistic
+            o.isNetworkAccessAllowed = true
+            o.resizeMode = .fast
+            return o
+        }()
+        for await img in imageStream(target: t, opts: opts) {
             image = img
         }
     }
 
     private func imageStream(target: CGSize, opts: PHImageRequestOptions) -> AsyncStream<UIImage> {
         AsyncStream { cont in
-            PHImageManager.default().requestImage(for: asset, targetSize: target,
-                                                  contentMode: fill ? .aspectFill : .aspectFit,
-                                                  options: opts) { img, info in
+            let id = PhotoStore.imageManager.requestImage(for: asset, targetSize: target,
+                                                          contentMode: fill ? .aspectFill : .aspectFit,
+                                                          options: opts) { img, info in
                 if let img { cont.yield(img) }
                 let degraded = (info?[PHImageResultIsDegradedKey] as? Bool) ?? false
                 if !degraded { cont.finish() }
             }
+            cont.onTermination = { _ in PhotoStore.imageManager.cancelImageRequest(id) }
         }
+    }
+}
+
+/// Plays the current video card muted, in a loop, without controls.
+struct VideoLayer: UIViewRepresentable {
+    let asset: PHAsset
+    var muted: Bool
+
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+        var looper: AVPlayerLooper?
+        var requestID: PHImageRequestID?
+    }
+
+    func makeUIView(context: Context) -> PlayerView {
+        let v = PlayerView()
+        v.backgroundColor = .clear
+        v.playerLayer.videoGravity = .resizeAspect
+        let o = PHVideoRequestOptions()
+        o.isNetworkAccessAllowed = true
+        o.deliveryMode = .fastFormat
+        v.requestID = PhotoStore.imageManager.requestPlayerItem(forVideo: asset, options: o) { item, _ in
+            guard let item else { return }
+            DispatchQueue.main.async {
+                let p = AVQueuePlayer()
+                p.isMuted = muted
+                v.looper = AVPlayerLooper(player: p, templateItem: item)
+                v.playerLayer.player = p
+                p.play()
+            }
+        }
+        return v
+    }
+
+    func updateUIView(_ v: PlayerView, context: Context) {
+        v.playerLayer.player?.isMuted = muted
+    }
+
+    static func dismantleUIView(_ v: PlayerView, coordinator: ()) {
+        if let id = v.requestID { PhotoStore.imageManager.cancelImageRequest(id) }
+        v.playerLayer.player?.pause()
+        v.playerLayer.player = nil
+        v.looper = nil
     }
 }
 
@@ -394,14 +532,14 @@ struct ReviewView: View {
                 }
             }
 
-            BigButton(title: deleting ? "מוחק…" : "כן, מחק \(toDelete.count) תמונות", color: Theme.red, fg: .white) {
+            BigButton(title: deleting ? "מוחק…" : "כן, מחק \(toDelete.count)", color: Theme.red, fg: .white) {
                 Task {
                     deleting = true
                     // photos the user unmarked here are kept
                     for id in unmarked { store.decisions[id] = .keep }
                     await store.deleteMarked(toDelete)
                     deleting = false
-                    if store.currentMonth != nil { store.scanMonths(); go(.months) } else { go(.start) }
+                    if store.currentMonth != nil { await store.scanMonths(); go(.months) } else { go(.start) }
                 }
             }
             .disabled(toDelete.isEmpty || deleting)
@@ -477,7 +615,7 @@ struct MonthsView: View {
                     ForEach(ms, id: \.key) { pair in
                         let k = pair.key, info = pair.value
                         Button {
-                            store.loadMonth(k); go(.swipe)
+                            Task { await store.loadMonth(k); go(.swipe) }
                         } label: {
                             VStack(spacing: 4) {
                                 Text(k.title).font(.headline).foregroundStyle(.white)
@@ -494,5 +632,80 @@ struct MonthsView: View {
             }
         }
         .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+// MARK: - Duplicates
+
+struct DupsView: View {
+    @EnvironmentObject var store: PhotoStore
+    let go: (RootView.Screen) -> Void
+    @State private var marked = Set<String>()
+    @State private var ready = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button { go(.start) } label: { Label("בית", systemImage: "chevron.right") }
+                Spacer()
+                Text(Mode.dups.title).font(.headline)
+            }
+            if store.dupGroups.isEmpty {
+                Spacer()
+                VStack(spacing: 12) {
+                    Text("🎉").font(.system(size: 56))
+                    Text("לא נמצאו כפילויות").font(.title2.bold())
+                }.frame(maxWidth: .infinity)
+                Spacer()
+            } else {
+                Text("\(store.dupGroups.count) קבוצות · \(marked.count) למחיקה")
+                    .font(.subheadline).foregroundStyle(Theme.muted)
+                ScrollView {
+                    LazyVStack(spacing: 12) {
+                        ForEach(Array(store.dupGroups.enumerated()), id: \.offset) { _, g in
+                            group(g)
+                        }
+                    }
+                }
+                BigButton(title: "הבא – לסיכום ולמחיקה (\(marked.count))", color: Theme.red, fg: .white) {
+                    store.applyDuplicates(delete: marked)
+                    go(.review)
+                }
+                .disabled(marked.isEmpty).opacity(marked.isEmpty ? 0.4 : 1)
+            }
+        }
+        .padding(18)
+        .onAppear {
+            guard !ready else { return }
+            ready = true
+            // best photo (first) stays, the rest start marked for delete
+            marked = Set(store.dupGroups.flatMap { $0.dropFirst().map(\.localIdentifier) })
+        }
+    }
+
+    private func group(_ g: [PHAsset]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(g, id: \.localIdentifier) { a in
+                    let del = marked.contains(a.localIdentifier)
+                    AssetImage(asset: a, fill: true)
+                        .frame(width: 110, height: 140)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(del ? Theme.red : Theme.green, lineWidth: 3))
+                        .overlay(alignment: .topTrailing) {
+                            Image(systemName: del ? "trash.fill" : "checkmark")
+                                .font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                .frame(width: 24, height: 24)
+                                .background(del ? Theme.red : Theme.green).clipShape(Circle()).padding(5)
+                        }
+                        .opacity(del ? 0.6 : 1)
+                        .onTapGesture {
+                            if del { marked.remove(a.localIdentifier) } else { marked.insert(a.localIdentifier) }
+                        }
+                }
+            }
+            .padding(10)
+        }
+        .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 18))
     }
 }

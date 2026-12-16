@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ["ios/**", ".github/workflows/ios.yml"]
+  pull_request:
+    paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
 
 permissions:
@@ -46,6 +48,7 @@ jobs:
           path: ios/Swipeclean.ipa
 
       - name: Publish as "latest" release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
