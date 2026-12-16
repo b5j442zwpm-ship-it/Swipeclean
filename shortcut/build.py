@@ -63,28 +63,36 @@ def open_back():
     actions.append(action("conditional", UUID=uid(), GroupingIdentifier=g, WFControlFlowMode=2))
 
 
-def find_photos(a, b, limit=None):
+def find_photos(a, b, limit=None, kind=None):
     """Find Photos: photos and videos whose Date Taken is between variables a and b, oldest first (gallery order).
+    kind "s": only screenshots. kind "v": only videos, biggest file first.
     Load and delete use this same query, so delete finds exactly what load showed."""
     u = uid()
+    templates = [
+        {
+            "Bounded": True,
+            "Operator": 1003,
+            "Property": "Date Taken",
+            "Removable": True,
+            "Values": {"Date": tokstr(var(a)), "AnotherDate": tokstr(var(b)), "Unit": 4},
+        },
+    ]
+    if kind == "s":
+        templates.append({"Operator": 4, "Property": "Is a Screenshot", "Removable": True,
+                          "Values": {"Bool": True, "Unit": 4}})
+    if kind == "v":
+        templates.append({"Operator": 4, "Property": "Media Type", "Removable": True,
+                          "Values": {"Unit": 4, "Enumeration": {"Value": "Video", "WFSerializationType": "WFStringSubstitutableState"}}})
     params = dict(
         UUID=u,
         WFContentItemLimitEnabled=limit is not None,
-        WFContentItemSortProperty="Date Taken",
-        WFContentItemSortOrder="Oldest First",
+        WFContentItemSortProperty="File Size" if kind == "v" else "Date Taken",
+        WFContentItemSortOrder="Biggest First" if kind == "v" else "Oldest First",
         WFContentItemFilter={
             "Value": {
                 "WFActionParameterFilterPrefix": 1,
                 "WFContentPredicateBoundedDate": False,
-                "WFActionParameterFilterTemplates": [
-                    {
-                        "Bounded": True,
-                        "Operator": 1003,
-                        "Property": "Date Taken",
-                        "Removable": True,
-                        "Values": {"Date": tokstr(var(a)), "AnotherDate": tokstr(var(b)), "Unit": 4},
-                    },
-                ],
+                "WFActionParameterFilterTemplates": templates,
             },
             "WFSerializationType": "WFContentPredicateTableTemplate",
         },
@@ -93,6 +101,32 @@ def find_photos(a, b, limit=None):
         params["WFContentItemLimitNumber"] = float(limit)
     actions.append(action("filter.photos", **params))
     return u
+
+
+def query(a, b, name, SRC):
+    """The batch query, by mode: the request (dictionary SRC) has "shots":"1" (screenshots only) or
+    "vids":"1" (videos, biggest first), or neither (everything, oldest first). Plain keys without
+    dots, so a missing one just has no value. Result in variable `name`."""
+    sh = uid()
+    actions.append(action("getvalueforkey", UUID=sh, WFDictionaryKey="shots", WFInput=att(SRC)))
+    g1 = uid()
+    actions.append(action("conditional", GroupingIdentifier=g1, WFControlFlowMode=0, WFCondition=100,
+                          WFInput={"Type": "Variable", "Variable": att(out(sh, "Dictionary Value"))}))
+    q = find_photos(a, b, BATCH, "s")
+    actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(q, "Photos"))))
+    actions.append(action("conditional", GroupingIdentifier=g1, WFControlFlowMode=1))
+    vi = uid()
+    actions.append(action("getvalueforkey", UUID=vi, WFDictionaryKey="vids", WFInput=att(SRC)))
+    g2 = uid()
+    actions.append(action("conditional", GroupingIdentifier=g2, WFControlFlowMode=0, WFCondition=100,
+                          WFInput={"Type": "Variable", "Variable": att(out(vi, "Dictionary Value"))}))
+    q = find_photos(a, b, BATCH, "v")
+    actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(q, "Photos"))))
+    actions.append(action("conditional", GroupingIdentifier=g2, WFControlFlowMode=1))
+    q = find_photos(a, b, BATCH)
+    actions.append(action("setvariable", WFVariableName=name, WFInput=att(out(q, "Photos"))))
+    actions.append(action("conditional", UUID=uid(), GroupingIdentifier=g2, WFControlFlowMode=2))
+    actions.append(action("conditional", UUID=uid(), GroupingIdentifier=g1, WFControlFlowMode=2))
 
 
 def emit_load(SRC):
@@ -133,10 +167,10 @@ def emit_load(SRC):
     actions.append(action("detect.dictionary", UUID=vd_u, WFInput=att(out(vt_u, "Text"))))
     actions.append(action("setvariable", WFVariableName="VidDict", WFInput=att(out(vd_u, "Dictionary"))))
 
-    sel_u = find_photos("LFrom", "LTo", BATCH)
+    query("LFrom", "LTo", "Sel", SRC)
     pr_g = uid()
     actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=0,
-                          WFInput=att(out(sel_u, "Photos"))))
+                          WFInput=att(var("Sel"))))
     # still room in this batch?
     aw_u = uid()
     actions.append(action("getvalueforkey", UUID=aw_u, WFDictionaryKey=tokstr(var("Cnt")), WFInput=att(var("Allow"))))
@@ -217,7 +251,8 @@ def emit_load(SRC):
     actions.append(action("conditional", UUID=uid(), GroupingIdentifier=vt_g, WFControlFlowMode=2))
     tvt_u = uid()
     actions.append(action("gettext", UUID=tvt_u, WFTextActionText={
-        "Value": {"string": "\ufffc|\ufffc~\ufffc|V:\ufffc:\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name"), "{8, 1}": var("Poster"), "{10, 1}": var("Teaser")}},
+        # ends with the video's File Size as Shortcuts writes it ("48.2 MB"), shown on the card
+        "Value": {"string": "\ufffc|\ufffc~\ufffc|V:\ufffc:\ufffc:\ufffc", "attachmentsByRange": {"{0, 1}": out(f_u, "Formatted Date"), "{2, 1}": var("Repeat Index"), "{4, 1}": var("Repeat Item", "Name"), "{8, 1}": var("Poster"), "{10, 1}": var("Teaser"), "{12, 1}": var("Repeat Item", "File Size")}},
         "WFSerializationType": "WFTextTokenString"}))
     actions.append(action("appendvariable", WFVariableName="Recs", WFInput=att(out(tvt_u, "Text"))))
     actions.append(action("conditional", GroupingIdentifier=vid_g, WFControlFlowMode=1))
@@ -244,7 +279,7 @@ def emit_load(SRC):
     actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=pr_g, WFControlFlowMode=2))
     # trailer: how far this run looked, and how many photos the query returned (BATCH = maybe more)
     fc_u = uid()
-    actions.append(action("count", UUID=fc_u, WFCountType="Items", Input=att(out(sel_u, "Photos"))))
+    actions.append(action("count", UUID=fc_u, WFCountType="Items", Input=att(var("Sel"))))
     en_u = uid()
     actions.append(action("gettext", UUID=en_u, WFTextActionText={
         "Value": {"string": "end|\ufffc|\ufffc", "attachmentsByRange": {"{4, 1}": var("Last"), "{6, 1}": out(fc_u, "Count")}},
@@ -293,11 +328,11 @@ actions.append(action("conditional", GroupingIdentifier=td_g, WFControlFlowMode=
                       WFInput={"Type": "Variable", "Variable": att(var("TList"))}))
 
 # Exactly the query that loaded this batch (the page sends its from/to back).
-cand_u = find_photos("From", "To", BATCH)
+query("From", "To", "Cand", out(dict_u, "Dictionary"))
 
 rep_g = uid()
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=0,
-                      WFInput=att(out(cand_u, "Photos"))))
+                      WFInput=att(var("Cand"))))
 
 # Identity = position in this list ~ file name. The page sends back the batch's exact
 # query (same period bounds, oldest first, same limit), so position N here is the photo
