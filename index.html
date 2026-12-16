@@ -138,6 +138,7 @@
   #batchSeg button{padding:12px;font-size:16px;font-weight:600}
   #batchSeg button.on{background:var(--green);color:#06210f}
   .lbl{font-size:13px;color:var(--muted);font-weight:500;margin-bottom:-6px}
+  .appbox{display:flex;flex-direction:column;gap:16px;align-items:stretch}
   .ios .round{width:76px;height:76px;font-size:32px}
   .ios .round.small{width:54px;height:54px;font-size:22px}
   .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);color:var(--text);padding:12px 18px;border-radius:999px;font-size:14px;z-index:50;opacity:0;transition:opacity .25s;pointer-events:none}
@@ -154,39 +155,29 @@
 <main>
   <div class="err" id="err"></div>
   <div class="toast" id="toast" role="status"></div>
-
-  <!-- 1. Pick source -->
+  <!-- 1. Start -->
   <section class="screen active" id="s-start">
-    <div class="banner" id="safariBanner" style="display:none">
-      <div><b>פתח את האתר בספארי.</b> בתוך אפליקציות אחרות (כמו Claude) האייפון נותן לבחור רק כמה תמונות בודדות, ולא מצליח להפעיל את קיצור הדרך. בספארי אפשר לבחור את כל הגלריה.</div>
-      <a class="btn" id="safariLink" target="_blank" rel="noopener" href="https://b5j442zwpm-ship-it.github.io/Swipeclean/" style="text-decoration:none">פתח בספארי</a>
-      <small>אם זה נפתח שוב בתוך האפליקציה: לחץ על <b>⋯</b> או על סמל השיתוף ובחר <b>פתח בספארי</b>, או העתק לספארי: <span dir="ltr">b5j442zwpm-ship-it.github.io/Swipeclean</span></small>
+    <div class="ios-only appbox">
+      <div class="big">🧹</div>
+      <h1 class="center" style="margin:0">Swipeclean היא עכשיו אפליקציה</h1>
+      <p class="center">באייפון מנקים את הגלריה באפליקציה עצמה: מחליקים, והיא מוחקת ישירות מהתמונות, בלי קיצורי דרך.</p>
+      <a class="btn xl" href="https://github.com/b5j442zwpm-ship-it/swipeclean/releases/download/latest/Swipeclean.ipa" style="text-decoration:none">⬇️ הורדת האפליקציה (Swipeclean.ipa)</a>
+      <div class="card">
+        <h2>התקנה דרך מחשב (פעם בשבוע)</h2>
+        <ol class="steps">
+          <li>במחשב: מתקינים את <b>Sideloadly</b> (בווינדוס גם iTunes ו-iCloud מהאתר של אפל).</li>
+          <li>מחברים את האייפון בכבל, גוררים את <b dir="ltr">Swipeclean.ipa</b> לחלון, מכניסים Apple ID ולוחצים <b>Start</b>.</li>
+          <li>באייפון: הגדרות ← כללי ← <b>VPN וניהול מכשירים</b> ← לסמוך על ה-Apple ID.</li>
+          <li>הגדרות ← פרטיות ואבטחה ← <b>מצב מפתח</b> ← להפעיל.</li>
+        </ol>
+        <p class="muted">עם Apple ID חינמי צריך להתקין מחדש כל 7 ימים. מה שכבר מיינת נשמר.</p>
+      </div>
     </div>
-    <div class="hero ios-only"><div class="big">🧹</div><h1 class="center" style="margin:0">מנקים את הגלריה</h1>
-      <div class="totalDel" id="totalDel" style="display:none"><b id="totalDelN">0</b><span>מחקת עד היום</span>
-        <div class="split"><span>📷 <b id="totalImgN">0</b> תמונות</span><span>🎬 <b id="totalVidN">0</b> סרטונים</span></div></div></div>
+
     <div class="desk">
       <div class="big" style="margin-top:8px">🧹</div>
       <h1 class="center">מנקים את הגלריה בהחלקה</h1>
       <p class="center">מחליקים ימינה על מה שנשאר ושמאלה על מה שנמחק. בסוף רואים את כל מה שסימנת, מתקנים אם צריך, ומוחקים בבת אחת.</p>
-    </div>
-
-    <div class="card" id="waitCard" style="display:none">
-      <h2>יש טעינה שממתינה</h2>
-      <button class="btn" id="waitGo">להתחיל להחליק</button>
-      <button class="btn ghost" id="waitDrop">בטל את הטעינה</button>
-    </div>
-
-    <div class="card proj" id="projCard" style="display:none">
-      <h2>הניקוי שלך</h2>
-      <div id="projInfo"></div>
-      <button class="btn xl" id="projGo">המשך מאיפה שעצרתי</button>
-    </div>
-
-    <button class="btn xl ios-only" id="startIos">🧹 ניקוי חדש</button>
-    <div class="tools ios-only">
-      <button class="tool" id="resetSwipes"><span class="ic">↺</span>אפס החלקות</button>
-      <button class="tool" id="howShortcut3"><span class="ic">⚙️</span>קיצור הדרך</button>
     </div>
 
     <div class="card desk">
@@ -196,18 +187,7 @@
         <span><b>תיקייה במחשב <span class="tag">מוחק באמת</span></b>
         <small>Chrome או Edge במחשב. האתר מקבל גישה לתיקייה ומוחק ממנה את מה שסימנת.</small></span>
       </button>
-      <button class="source" id="pickFiles">
-        <span class="ic">📱</span>
-        <span><b>תמונות מהאייפון <span class="tag">מוחק דרך קיצור דרך</span></b>
-        <small>בוחרים תמונות מהגלריה ומחליקים. בסוף קיצור דרך באייפון מוחק בפועל את מה שסימנת. אפשר לבחור הרבה תמונות; אם הן שמורות ב-iCloud האייפון צריך כמה שניות להכין אותן לפני שהאתר נפתח.</small></span>
-      </button>
-      <button class="source" id="pickAll">
-        <span class="ic">🖼</span>
-        <span><b>כל הגלריה</b>
-        <small>עוברים על כל התמונות באייפון, מהישנה לחדשה. אפשר לעצור באמצע ולהמשיך אחר כך מאותה נקודה.</small></span>
-      </button>
-      <button class="linkbtn" id="howShortcut1" style="align-self:flex-start">התקנת קיצור הדרך (פעם אחת, לחיצה אחת)</button>
-      <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden>
+      <div class="note">📱 לאייפון יש אפליקציה: <a href="https://github.com/b5j442zwpm-ship-it/swipeclean/releases/download/latest/Swipeclean.ipa" style="color:var(--green)">Swipeclean.ipa</a>, מתקינים אותה עם Sideloadly.</div>
     </div>
 
     <div class="card desk">
@@ -237,11 +217,10 @@
       <button class="round keep" id="keepBtn" title="לשמור (חץ ימינה)" aria-label="להשאיר">♥</button>
     </div>
     <div class="row">
-      <button class="btn ghost" id="addMore1">➕ עוד תמונות</button>
       <button class="btn ghost" id="keepRest">♥ להשאיר הכל</button>
       <button class="btn ghost" id="finishEarly">סיימתי</button>
     </div>
-    <div class="hint desk">ימינה = נשאר · שמאלה = נמחק · במחשב: חצים ו־Backspace</div>
+    <div class="hint">ימינה = נשאר · שמאלה = נמחק · חצים ו־Backspace</div>
   </section>
 
   <!-- 3. Review -->
@@ -260,133 +239,10 @@
       <button class="btn danger" id="deleteBtn">מחק</button>
     </div>
 
-    <div id="filesActions" class="card">
-      <button class="btn ghost" id="nextBatch1" style="display:none">דלג לתמונות הבאות (בלי למחוק)</button>
-      <button class="btn danger" id="phoneDelBtn">כן, מחק מהאייפון</button>
-      <p class="muted desk">התמונות יעברו ל"נמחקו לאחרונה" באפליקציית התמונות, ואפשר לשחזר אותן משם במשך 30 יום.</p>
-      <div id="manualBox" style="display:none;flex-direction:column;gap:10px">
-        <div class="note" id="manualNote"></div>
-        <div class="names" id="names"></div>
-        <button class="btn ghost" id="copyNames">העתק רשימה</button>
-      </div>
-      <button class="linkbtn desk" id="howShortcut2" style="align-self:flex-start">עוד לא התקנת את קיצור הדרך? לחץ כאן</button>
-    </div>
-
     <div class="row">
       <button class="btn ghost" id="backToSwipe">חזרה להחלקה</button>
-      <button class="btn ghost" id="addMore2">➕ עוד תמונות</button>
       <button class="btn ghost" id="restart">התחל מחדש</button>
     </div>
-  </section>
-
-  <!-- whole gallery -->
-  <section class="screen" id="s-all">
-    <h1>בחירת כל הגלריה</h1>
-    <p>אתר לא יכול לפתוח את כל הגלריה בעצמו, אבל בחלון הבחירה של האייפון אפשר לסמן אלפי תמונות בתנועה אחת:</p>
-    <div class="card">
-      <ol class="steps">
-        <li>לחץ על <b>פתח את הגלריה</b> למטה. אם נפתח תפריט, בחר <b>ספריית תמונות</b> (Photo Library).</li>
-        <li>הנח את האצבע על <b>התמונה האחרונה</b> (למטה מימין), ו<b>גרור אותה למעלה ושמאלה בלי להרים</b>, עד הקצה העליון של המסך.</li>
-        <li>השאר את האצבע בקצה העליון: המסך יגלול לבד ויסמן את כל התמונות בדרך, עד ההתחלה של הגלריה.</li>
-        <li>לחץ <b>הוסף</b> (Add). עם אלפי תמונות, האייפון יכול להכין אותן כמה דקות.</li>
-      </ol>
-      <div class="note"><b>הצלחת לסמן רק כמה תמונות?</b> כנראה האתר פתוח בתוך אפליקציה אחרת ולא בספארי. פתח אותו בספארי. ובכל מקרה, אפשר להוסיף עוד תמונות בכל שלב עם הכפתור <b>➕ עוד תמונות</b>.</div>
-      <div class="note"><b>טיפ:</b> בגלריה גדולה מאוד (יותר מ-2,000 תמונות) עדיף לעבוד בסבבים של כ-1,000. האתר זוכר מה כבר מיינת, ותמונות שכבר עברת עליהן לא יחזרו.</div>
-    </div>
-    <button class="btn" id="allOpen">פתח את הגלריה</button>
-    <button class="btn ghost" id="allBack">חזרה</button>
-  </section>
-
-  <!-- iPhone: choose a period -->
-  <section class="screen" id="s-range">
-    <h1>מה מנקים?</h1>
-    <div class="chips" id="rangePresets">
-      <button data-p="month">חודש אחרון</button>
-      <button data-p="half">חצי שנה</button>
-      <button data-p="year">שנה אחרונה</button>
-      <button data-p="all">כל הגלריה</button>
-    </div>
-    <div class="dates">
-      <label>מ־<input type="date" class="field" id="rFrom"></label>
-      <label>עד<input type="date" class="field" id="rTo"></label>
-    </div>
-    <div class="lbl">תמונות בכל טעינה</div>
-    <div class="seg" id="batchSeg">
-      <button data-n="80">80</button>
-      <button data-n="120">120</button>
-    </div>
-    <label class="toggle" style="font-size:15px"><input type="checkbox" id="optTeaser" checked> טיזר לסרטונים</label>
-    <div style="flex:1"></div>
-    <button class="btn xl" id="rangeGo">טען תמונות</button>
-    <button class="btn ghost" id="rangeBack">חזרה</button>
-  </section>
-
-  <!-- iPhone: photos came back from the shortcut -->
-  <section class="screen" id="s-load">
-    <div style="flex:1"></div>
-    <div class="big">🖼</div>
-    <h1 class="center">התמונות מוכנות</h1>
-    <button class="btn xl" id="loadBtn">להתחיל להחליק</button>
-    <details class="muted"><summary>לא נטען? הדבק ידנית</summary>
-      <textarea id="loadBox" dir="ltr" placeholder="לחיצה ארוכה ← הדבק" style="width:100%;height:90px;margin-top:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;font-size:11px"></textarea>
-    </details>
-    <button class="btn ghost" id="loadAgain">חזרה</button>
-    <div style="flex:1"></div>
-  </section>
-
-  <!-- iPhone: sent to shortcut -->
-  <section class="screen" id="s-sent">
-    <div style="flex:1"></div>
-    <div class="big">📲</div>
-    <h1 class="center">עכשיו באפליקציית קיצורים</h1>
-    <p class="center" id="sentSub"></p>
-    <div class="note desk">אם קיצורים לא נפתח: פתח אותו לבד והרץ את <b>Swipeclean</b>. הרשימה כבר הועתקה ללוח, וקיצור הדרך יקרא אותה משם.</div>
-    <details class="muted"><summary>הלוח לא עובד? העתק מכאן ידנית</summary>
-      <textarea id="payloadBox" readonly dir="ltr" style="width:100%;height:90px;margin-top:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;font-size:11px" onclick="this.select()"></textarea>
-    </details>
-    <button class="btn" id="sentDone">המחיקה הצליחה ✓</button>
-    <a class="btn ghost" id="sentAgain" target="_top" rel="noopener" style="text-decoration:none">פתח את קיצור הדרך</a>
-    <button class="btn ghost" id="sentBack">חזרה לסיכום</button>
-    <div style="flex:1"></div>
-  </section>
-
-  <!-- iPhone: shortcut setup -->
-  <section class="screen" id="s-setup">
-    <h1>הגדרת קיצור הדרך</h1>
-    <div class="card">
-      <h2>שלב 1: התקנה</h2>
-      <a class="btn" id="installLink" href="Swipeclean.shortcut" download="Swipeclean.shortcut" style="text-decoration:none">⬇️ הורד את קיצור הדרך</a>
-      <ol class="steps">
-        <li>לחץ על הכפתור. Safari ישאל אם להוריד את <b dir="ltr">Swipeclean.shortcut</b>: לחץ <b>הורד</b>.</li>
-        <li>לחץ על <b>החץ הכחול</b> (⬇️) ליד שורת הכתובת, ואז על <b dir="ltr">Swipeclean</b> ברשימת ההורדות. (או: אפליקציית <b>קבצים</b> ← <b>הורדות</b> ← Swipeclean.)</li>
-        <li>אפליקציית קיצורים תיפתח: לחץ <b>הוסף קיצור דרך</b> (Add Shortcut).</li>
-      </ol>
-      <div class="note">השם חייב להיות בדיוק <b dir="ltr">Swipeclean</b>. אם בקיצורים הוא נקרא אחרת (למשל <span dir="ltr">Swipeclean 2</span> או <span dir="ltr">Swipeclean-1</span>): מחק את הישנים, ואז לחיצה ארוכה על החדש ← <b>שינוי שם</b> ← <b dir="ltr">Swipeclean</b>. אפשר גם פשוט לכתוב למטה את השם שמופיע אצלך.</div>
-    </div>
-    <div class="card">
-      <h2>שלב 2: הגדרה אחת באייפון</h2>
-      <p class="muted"><b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים). בלי זה קיצור הדרך לא יכול להעביר את התמונות לאתר.</p>
-    </div>
-    <div class="card">
-      <h2>שלב 3: בדיקה</h2>
-      <p class="muted">לחיצה אחת מפעילה את קיצור הדרך בלי למחוק כלום. אם הכול תקין תחזור לכאן עם אישור שהכול עובד.</p>
-      <div class="muted">שם קיצור הדרך אצלך:</div>
-      <input class="field" id="scName" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false">
-      <button class="btn" id="pingBtn">בדוק שקיצור הדרך עובד</button>
-      <div id="pingStatus"></div>
-    </div>
-    <button class="btn ghost" id="setupBack">חזרה</button>
-  </section>
-
-  <!-- shortcut failed -->
-  <section class="screen" id="s-fix">
-    <div class="big">⚠️</div>
-    <h1 class="center" id="fixTitle">קיצור הדרך לא נמצא</h1>
-    <p class="center" id="fixSub"></p>
-    <div class="note" id="fixErr" dir="auto"></div>
-    <button class="btn" id="fixInstall">להתקנה ולבדיקה של קיצור הדרך</button>
-    <button class="btn ghost" id="fixRetry">נסה שוב</button>
-    <button class="btn ghost" id="fixHome">לדף הראשי</button>
   </section>
 
   <!-- 4. Done -->
@@ -395,7 +251,6 @@
     <div class="big">✨</div>
     <h1 class="center" id="doneTitle"></h1>
     <p class="center" id="doneSub"></p>
-    <button class="btn" id="nextBatch2" style="display:none">המשך לתמונות הבאות</button>
     <button class="btn ghost" id="again">ניקוי נוסף</button>
     <div style="flex:1"></div>
   </section>
@@ -409,7 +264,6 @@
   </section>
 </main>
 
-<script src="exifr.js"></script>
 <script>
 (() => {
   'use strict';
@@ -421,7 +275,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
     del(k) { try { localStorage.removeItem(k); } catch {} }
   };
-  function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); hideErr(); if (id === 's-start') try { showProject(); } catch {} }
+  function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('active', s.id === id)); hideErr(); }
   function loading(t) { $('loadingText').textContent = t || 'טוען…'; show('s-loading'); }
   function showErr(m, html) { const e = $('err'); if (html) e.innerHTML = m; else e.textContent = m; e.classList.add('show'); }
   function hideErr() { $('err').classList.remove('show'); }
@@ -515,75 +369,9 @@
     begin(out);
   };
 
-  // ---------- source: file picker ----------
-  const iPhoneLike = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (iPhoneLike) $('optVideos').checked = false;
-  const setAccept = () => { $('fileInput').accept = $('optVideos').checked ? 'image/*,video/*' : 'image/*'; };
-  $('optVideos').onchange = setAccept; setAccept();
-  if (iPhoneLike) {
-    // Safari's picker re-encodes photos and stamps them with the time they were picked,
-    // so the page can't tell the iPhone which photo is which. On iPhone the photos are
-    // picked through the Swipeclean shortcut, which sends back each photo's real
-    // Date Taken + a preview; you swipe here; the shortcut deletes exactly those.
-    $('pickFiles').querySelector('b').innerHTML = 'תמונות מהאייפון <span class="tag">מוחק באמת</span>';
-    $('pickFiles').querySelector('small').textContent = 'בוחרים תקופה (או את כל הגלריה), והתמונות נטענות לכאן. מחליקים: ימינה נשאר, שמאלה נמחק. בסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.';
-    $('pickAll').style.display = 'none';
-    document.body.classList.add('ios');
-  }
-  let toastT;
-  function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
-  let appendMode = false;
-  const pick = (append) => { appendMode = append; $('fileInput').click(); };
-  $('pickFiles').onclick = () => iPhoneLike ? openRange() : pick(false);
-  $('pickAll').onclick = () => iPhoneLike ? openRange() : show('s-all');
-  $('allOpen').onclick = () => pick(false);
-  $('allBack').onclick = () => show('s-start');
-  $('addMore1').onclick = () => pick(true);
-  $('addMore2').onclick = () => pick(true);
-  $('fileInput').onchange = async () => {
-    const append = appendMode && mode === 'files' && S;
-    const backTo = append ? (document.querySelector('.screen.active')?.id || 's-swipe') : 's-start';
-    const out = [];
-    for (const f of $('fileInput').files) {
-      const kind = isMedia(f.name, f.type);
-      if (kind) out.push({ name: f.name, path: f.name, size: f.size, date: f.lastModified, kind, file: f });
-    }
-    $('fileInput').value = '';
-    loading('קורא את זמני הצילום…');
-    let next = 0, doneN = 0;
-    const worker = async () => {
-      while (next < out.length) {
-        const it = out[next++];
-        const ms = await takenMs(it.file);
-        if (ms) { it.date = ms; it.taken = fmtStamp(ms); }
-        if (++doneN % 25 === 0) $('loadingText').textContent = `קורא את זמני הצילום… ${doneN}/${out.length}`;
-      }
-    };
-    await Promise.all(Array.from({ length: 6 }, worker));
-    if (append) { appendItems(out, backTo); return; }
-    mode = 'files';
-    $('hdr').textContent = '';
-    begin(out);
-  };
-
-  // add photos to the current session (keeps everything already decided)
-  function appendItems(list, backTo) {
-    const have = new Set(items.map(it => it.key));
-    list.forEach(it => it.key = it.path + '|' + it.size + '|' + it.date);
-    const fresh = list.filter(it => !have.has(it.key) && have.add(it.key));
-    const done = fresh.filter(it => remembered[it.key]);
-    const todo = fresh.filter(it => !remembered[it.key]);
-    if (order === 'old') todo.sort((a, b) => a.date - b.date);
-    else if (order === 'new') todo.sort((a, b) => b.date - a.date);
-    else if (order === 'big') todo.sort((a, b) => b.size - a.size);
-    done.forEach(it => S.dec[it.key] = remembered[it.key]);
-    items.splice(S.idx, 0, ...done);
-    S.idx += done.length;
-    items.push(...todo);
-    if (backTo === 's-review') showReview(); else { show('s-swipe'); renderDeck(); }
-    showErr(`נוספו ${fresh.length} תמונות (סה"כ ${items.length}).`);
-    setTimeout(hideErr, 3000);
-  }
+  // ---------- iPhone: the native app does the deleting ----------
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) document.body.classList.add('ios');
 
   // ---------- capture time (EXIF), formatted exactly like the iPhone shortcut does ----------
   const pad = (n) => String(n).padStart(2, '0');
@@ -627,7 +415,6 @@
     S = { idx: done.length, dec: {}, history: [] };
     done.forEach(it => S.dec[it.key] = remembered[it.key]);
 
-    $('addMore1').style.display = $('addMore2').style.display = mode === 'phone' ? 'none' : '';
     show('s-swipe');
     renderDeck();
     if (done.length && todo.length) {
@@ -827,8 +614,6 @@
       updateCounts();
     });
     $('folderActions').style.display = mode === 'folder' && del.length ? '' : 'none';
-    $('filesActions').style.display = (mode === 'files' || mode === 'phone') && (del.length || mode === 'phone') ? '' : 'none';
-    $('nextBatch1').style.display = mode === 'phone' && hasNext() ? '' : 'none';
     $('backToSwipe').style.display = S.idx < items.length ? '' : 'none';
     updateCounts();
   }
@@ -840,13 +625,6 @@
     $('stKeep').textContent = items.length - del.length;
     $('deleteBtn').textContent = `מחק ${del.length} קבצים`;
     $('deleteBtn').disabled = !del.length;
-    const { list, manual } = phonePlan();
-    $('phoneDelBtn').textContent = `כן, מחק ${list.length} תמונות מהאייפון`;
-    $('phoneDelBtn').disabled = !list.length;
-    $('manualBox').style.display = manual.length ? 'flex' : 'none';
-    $('manualNote').innerHTML = `<b>${manual.length} קבצים יצטרכו מחיקה ידנית</b> (סרטונים, או תמונות בלי זמן צילום, או תמונה שצולמה באותה שנייה בדיוק כמו תמונה ששמרת). הנה הרשימה שלהם:`;
-    $('names').textContent = manual.slice().sort((a, b) => a.date - b.date)
-      .map(it => `${it.name}   ${new Date(it.date).toLocaleString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}`).join('\n');
   }
 
   async function moveToTrash(it, trash) {
@@ -891,571 +669,6 @@
       : `פינית ${fmtSize(bytes)}.`) + (failed.length ? ` ${failed.length} קבצים לא נמחקו: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? '…' : ''}` : '');
     show('s-done');
   };
-
-  // ---------- iPhone deletion via Shortcuts ----------
-  const NAME_KEY = 'swc_shortcut_name', PEND_KEY = 'swc_pending';
-  const scName = () => (store.get(NAME_KEY) || 'Swipeclean').trim() || 'Swipeclean';
-  $('scName').value = scName();
-  $('scName').onchange = () => { store.set(NAME_KEY, $('scName').value.trim() || 'Swipeclean'); $('scName').value = scName(); };
-
-  // standalone in Safari (GitHub Pages etc.): Shortcuts can call us back. Inside an iframe/app: plain run.
-  const embedded = (() => { try { return window.top !== window; } catch { return true; } })();
-  const inAppBrowser = /\b(FBAN|FBAV|Instagram|Line\/|GSA\/|Claude)/i.test(navigator.userAgent);
-  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  // Home-screen web app: Shortcuts can't return into it (a return link would open Safari/Chrome,
-  // which has different storage). So there we run the shortcut plainly and pick up again
-  // when you come back to the app (the "◀ Swipeclean" link at the top-left of the screen).
-  const standalone = !!navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  const canCallback = !embedded && !standalone && /^https?:$/.test(location.protocol);
-  if (embedded || inAppBrowser) $('safariBanner').style.display = 'flex';
-  const PAGES = 'https://b5j442zwpm-ship-it.github.io/Swipeclean/';
-  if (!/github\.io$/.test(location.hostname)) {
-    $('installLink').href = PAGES + 'Swipeclean.shortcut';
-    $('installLink').target = '_blank';
-  }
-
-  function phonePlan() {
-    const del = items.filter(it => S.dec[it.key] === 'd');
-    // a photo is identified by its capture time (+ file name when the shortcut sends it)
-    const idOf = (it) => it.ident || it.taken;
-    const keptIds = new Set(items.filter(it => S.dec[it.key] !== 'd' && idOf(it)).map(idOf));
-    const list = [], manual = [];
-    for (const it of del) (idOf(it) && !keptIds.has(idOf(it)) ? list : manual).push(it);
-    return { list, manual };
-  }
-  let lastPayload = '', lastSent = [];
-  const URL_MAX = 30000;   // longer requests go by clipboard (the shortcut reads it when it gets no text)
-  function shortcutUrl(payload, pending) {
-    // what we were doing travels in the return address too, because Shortcuts may
-    // come back in a different browser (the default one) that has no localStorage from this one
-    const p = pending || {};
-    const back = location.origin + location.pathname + '?k=' + encodeURIComponent(p.kind || '') +
-      (p.count ? '&n=' + p.count : '') +
-      (p.kind === 'pick' && p.range ? '&f=' + encodeURIComponent(p.range.from) + '&t=' + encodeURIComponent(p.range.to) +
-        '&fd=' + encodeURIComponent(p.range.fromDay) + '&td=' + encodeURIComponent(p.range.toDay) +
-        (p.q ? '&qf=' + encodeURIComponent(p.q.from) + '&qt=' + encodeURIComponent(p.q.to) : '') : '') + '&';
-    const q = 'name=' + encodeURIComponent(scName()) +
-      (payload && payload.length < URL_MAX ? '&input=text&text=' + encodeURIComponent(payload) : '');
-    if (!canCallback) return 'shortcuts://run-shortcut?' + q;
-    return 'shortcuts://x-callback-url/run-shortcut?' + q +
-      '&x-success=' + encodeURIComponent(back + 'sc=ok') +
-      '&x-cancel=' + encodeURIComponent(back + 'sc=cancel') +
-      '&x-error=' + encodeURIComponent(back + 'sc=err');
-  }
-  async function copyText(t) {
-    try { await navigator.clipboard.writeText(t); return; } catch {}
-    try { const ta = $('payloadBox'); ta.value = t; ta.select(); document.execCommand('copy'); } catch {}
-  }
-  // home-screen web app: the shortcut reopens us at the end (webapp://, iOS 16.4+)
-  const BACK_URL = 'webapp://' + location.host + location.pathname;
-  function launch(payload, pending) {
-    if (standalone && /^https?:$/.test(location.protocol) && payload.startsWith('{')) {
-      try { const o = JSON.parse(payload); o.back = BACK_URL; payload = JSON.stringify(o); } catch {}
-    }
-    store.set(PEND_KEY, Object.assign({ payload, t: Date.now() }, pending));
-    awaiting = !!pending && (pending.kind === 'pick' || !!pending.k);
-    if (awaiting) { hideErr(); $('loadBox').value = ''; show('s-load'); }
-    // also on the clipboard: if the request is too long for the link, the shortcut reads it from there
-    if (payload.startsWith('{') && payload.length >= URL_MAX) copyText(payload);
-    const url = shortcutUrl(payload, pending);
-    $('sentAgain').href = url;
-    try { window.top.location.href = url; } catch { location.href = url; }
-  }
-  // a load that was sent to the shortcut and not opened yet
-  let awaiting = false;   // launched from this very page, and we haven't come back from it yet
-  function waitingPick() {
-    const p = store.get(PEND_KEY);
-    return p && (p.kind === 'pick' || (p.kind === 'delete' && p.k)) && Date.now() - (p.t || 0) < 30 * 60000 ? p : null;
-  }
-  // back in the app without a return link (home-screen web app, or the link opened elsewhere).
-  // Only the first return from a load opens the "photos ready" screen. Any other entry lands on
-  // the home screen, where an unopened load waits as a card (the shortcut may have been stopped).
-  function resumePending() {
-    const active = document.querySelector('.screen.active')?.id;
-    const pend = store.get(PEND_KEY);
-    if (pend && Date.now() - (pend.t || 0) < 1500) return;
-    if (awaiting) {
-      awaiting = false;
-      if (waitingPick() && active !== 's-swipe') { show('s-load'); autoLoad(); return; }
-    }
-    if (active === 's-start') showProject();
-    else if (active === 's-load' && waitingPick()) autoLoad();
-    else if (active === 's-load' && !fromCallback && !$('loadBox').value) show('s-start');
-    if (pend && pend.kind === 'ping' && active === 's-setup' && Date.now() - pend.t < 30 * 60000) {
-      store.set(PEND_KEY, null);
-      $('pingStatus').innerHTML = '<p class="ok">אם קיצורים נפתח ולא הופיעה שגיאה, הוא מותקן ועובד ✓</p>';
-    }
-    fromCallback = false;
-  }
-  let fromCallback = false;   // this page was just opened by the shortcut's return link
-  // try to show the photos without a tap (Safari may refuse to read the clipboard without one)
-  async function autoLoad() {
-    try {
-      const t = await navigator.clipboard.readText();
-      if (t && t.includes('|') && document.querySelector('.screen.active')?.id === 's-load') loadFromText(t);
-    } catch {}
-  }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(resumePending, 300); });
-  window.addEventListener('pageshow', () => setTimeout(resumePending, 300));
-  $('phoneDelBtn').onclick = async () => {
-    const { list } = phonePlan();
-    if (!list.length) return;
-    const bq = store.get('swc_batchq') || {};
-    const ms = list.map(it => it.date).sort((x, y) => x - y);
-    const req = {
-      from: bq.from || fmtStamp(ms[0] - 60000),
-      to: bq.to || fmtStamp(ms[ms.length - 1] + 60000),
-      count: list.length,
-      tlist: '|' + list.map(it => it.ident || it.taken).join('|') + '|',
-      load: ''
-    };
-    const pending = { kind: 'delete', keys: list.map(it => it.key), count: list.length,
-      bytes: list.reduce((n, it) => n + it.size, 0), vids: list.filter(it => it.kind === 'video').length };
-    // the shortcut loads the next photos right after deleting: one trip instead of two
-    const r = store.get(RANGE_KEY);
-    if (mode === 'phone' && r && r.next) {
-      const q = { from: jumpCovered(r.next, r.to), to: r.to, n: batchN() };
-      const k = Math.random().toString(36).slice(2, 8);
-      req.next = JSON.parse(loadPayload(q, k));
-      store.set('swc_ks', (store.get('swc_ks') || []).concat([{ k, q }]).slice(-8));
-      Object.assign(pending, { k, q });
-    }
-    lastPayload = JSON.stringify(req);
-    lastSent = list;
-    $('payloadBox').value = lastPayload;
-    $('sentSub').textContent = `שלחתי ${list.length} תמונות לקיצור הדרך ${scName()}. אשר את המחיקה, ואז חזור לכאן.`;
-    if (!pending.k) show('s-sent');
-    launch(lastPayload, pending);
-  };
-
-  $('sentAgain').onclick = () => { copyText(lastPayload); };
-  $('sentBack').onclick = showReview;
-  // bookkeeping of a finished deletion (counters, forget the swipes, close the batch)
-  function recordDeleted(keys, count, vids) {
-    store.set(TOTAL_KEY, totalDeleted() + (count || 0));
-    store.set(VID_KEY, (+store.get(VID_KEY) || 0) + (vids || 0));
-    keys.forEach(k => delete remembered[k]);
-    store.set(DEC_KEY, remembered);
-    if (mode === 'phone' || !mode) closeBatch(count);
-  }
-  function finishDeleted(keys, count, bytes, vids) {
-    recordDeleted(keys, count, vids);
-    store.set(PEND_KEY, null);
-    $('doneTitle').textContent = `${count} תמונות נמחקו מהאייפון`;
-    $('doneSub').textContent = `${bytes ? `פינית בערך ${fmtSize(bytes)}. ` : ''}כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
-    if (S) releaseExcept(new Set());
-    $('nextBatch2').style.display = hasNext() ? '' : 'none';
-    show('s-done');
-  }
-  $('sentDone').onclick = () => finishDeleted(lastSent.map(it => it.key), lastSent.length, lastSent.reduce((s, it) => s + it.size, 0), lastSent.filter(it => it.kind === 'video').length);
-
-  // iPhone: the shortcut does everything itself
-  // period chosen on the site; the shortcut sends that period in batches
-  const RANGE_KEY = 'swc_range2', N_KEY = 'swc_n';
-  const batchN = () => { const n = +store.get(N_KEY); return [80, 120].includes(n) ? n : 80; };
-  const markBatch = () => document.querySelectorAll('#batchSeg button').forEach(x => x.classList.toggle('on', +x.dataset.n === batchN()));
-  document.querySelectorAll('#batchSeg button').forEach(b => b.onclick = () => { store.set(N_KEY, +b.dataset.n); markBatch(); });
-  markBatch();
-  $('optTeaser').checked = store.get('swc_vt') !== 0;
-  $('optTeaser').onchange = () => store.set('swc_vt', $('optTeaser').checked ? 1 : 0);
-  const isoDay = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  function openRange() {
-    const r = store.get(RANGE_KEY);
-    if (r) { $('rFrom').value = r.fromDay || ''; $('rTo').value = r.toDay || ''; }
-    if (!$('rTo').value) $('rTo').value = isoDay(new Date());
-    if (!$('rFrom').value) { const d = new Date(); d.setMonth(d.getMonth() - 1); $('rFrom').value = isoDay(d); }
-    show('s-range');
-  }
-  document.querySelectorAll('#rangePresets button').forEach(b => b.onclick = () => {
-    const d = new Date(), t = isoDay(d);
-    if (b.dataset.p === 'all') $('rFrom').value = '2000-01-01';
-    else {
-      if (b.dataset.p === 'year') d.setFullYear(d.getFullYear() - 1);
-      else d.setMonth(d.getMonth() - (b.dataset.p === 'half' ? 6 : 1));
-      $('rFrom').value = isoDay(d);
-    }
-    $('rTo').value = t;
-    document.querySelectorAll('#rangePresets button').forEach(x => x.classList.toggle('on', x === b));
-  });
-  $('rangeBack').onclick = () => show('s-start');
-  $('rangeGo').onclick = () => {
-    let f = $('rFrom').value || '2000-01-01', t = $('rTo').value || isoDay(new Date());
-    if (f > t) [f, t] = [t, f];
-    store.set(RANGE_KEY, { fromDay: f, toDay: t, from: f + ' 00:00:00', to: t + ' 23:59:59' });
-    launchLoad();
-  };
-  function launchLoad() {
-    const r = store.get(RANGE_KEY);
-    if (!r) return openRange();
-    const n = batchN();
-    const q = { from: jumpCovered(r.next || r.from, r.to), to: r.to, n };
-    const k = Math.random().toString(36).slice(2, 8);
-    // every request id with its query: a second launch of the same request may answer with the first id
-    store.set('swc_ks', (store.get('swc_ks') || []).concat([{ k, q }]).slice(-8));
-    launch(loadPayload(q, k), { kind: 'pick', range: r, q, k });
-  }
-  const launchPick = launchLoad;
-  // what the shortcut needs for a load (every dictionary non-empty: lookups in an empty one fail)
-  function loadPayload(q, k) {
-    const allow = {}; for (let i = 0; i < q.n; i++) allow[i] = '1';
-    // photos already swiped right in this period: the shortcut passes over them
-    const from = q.from.slice(0, 16), to = q.to;
-    const kept = [];
-    for (const [key, v] of Object.entries(remembered)) {
-      if (v !== 'k' || key.includes('#')) continue;
-      const bar = key.lastIndexOf('|'), tm = key.slice(bar + 1);
-      if (tm.length === 19 && tm >= from && tm <= to) kept.push([tm, key]);
-    }
-    kept.sort((a, b) => a[0] < b[0] ? -1 : 1);
-    // the shortcut only looks at the first SCAN photos from `from`, so only the first SCAN kept ones can matter.
-    // It finds "/<key>/" in this text (file names can't contain "/").
-    const skipt = '/-/' + kept.slice(0, SCAN).map(([, key]) => key).join('/') + '/';
-    const o = { load: '1', from: q.from, to: q.to, allow, skipt, k, vt: store.get('swc_vt') !== 0 ? '1' : '' };
-    return JSON.stringify(o);
-  }
-  const hasNext = () => !!(store.get(RANGE_KEY) || {}).next;
-  // the cleaning "project": where you are in the gallery, kept between visits
-  // stretches of the gallery already gone through: every photo in them was swiped (or deleted).
-  // A new cleaning jumps over them, so swiped photos never come back and each load still fills up.
-  const COV_KEY = 'swc_covered';
-  function addCovered(a, b) {
-    if (!a || !b || b <= a) return;
-    let list = (store.get(COV_KEY) || []).concat([[a, b]]).sort((x, y) => x[0] < y[0] ? -1 : 1), out = [];
-    for (const [x, y] of list) {
-      const last = out[out.length - 1];
-      if (last && x.slice(0, 16) <= last[1]) { if (y > last[1]) last[1] = y; } else out.push([x, y]);
-    }
-    store.set(COV_KEY, out);
-  }
-  function jumpCovered(from, to) {
-    let f = from;
-    for (let moved = true; moved;) {
-      moved = false;
-      for (const [a, b] of store.get(COV_KEY) || []) if (a.slice(0, 16) <= f.slice(0, 16) && b > f) { f = b; moved = true; }
-    }
-    return f < to ? f : to;
-  }
-  function coverBatch(r) {
-    const bq = store.get('swc_batchq');
-    if (mode !== 'phone' || !bq || !bq.from || !S || !items.length) return;
-    let i = 0; while (i < items.length && S.dec[items[i].key]) i++;
-    // all decided: everything the shortcut looked at; otherwise up to the last swiped photo
-    const end = i === items.length ? (r.next || r.to) : (i ? items[i - 1].taken : '');
-    addCovered(bq.from, end);
-  }
-  // first run of this version: what the current cleaning already went through counts as done
-  if (store.get(COV_KEY) == null) {
-    store.set(COV_KEY, []);
-    const r = store.get(RANGE_KEY);
-    if (r && r.from) addCovered(r.from, r.cur ? r.cur.from : r.next);
-  }
-  function closeBatch(deleted) {
-    const r = store.get(RANGE_KEY);
-    if (!r) return;
-    try { coverBatch(r); } catch {}
-    if (r.cur) { delete r.cur; r.reached = r.cursor || r.reached; if (!r.next) r.finished = true; }
-    r.deleted = (r.deleted || 0) + (deleted || 0);
-    store.set(RANGE_KEY, r);
-  }
-  function resumeProject() {
-    const r = store.get(RANGE_KEY);
-    if (!r) return openRange();
-    if (r.cur) {   // reload the batch you were in the middle of
-      r.next = r.cur.from;
-      if (r.cur.cursor) { r.cursor = r.cur.cursor; r.edge = r.cur.edge || []; } else { delete r.cursor; delete r.edge; }
-      delete r.cur; store.set(RANGE_KEY, r);
-    }
-    launchLoad();
-  }
-  function showTotal() {
-    const n = totalDeleted();
-    $('totalDel').style.display = n > 0 ? '' : 'none';
-    $('totalDelN').textContent = n.toLocaleString('he-IL');
-    const v = Math.min(+store.get(VID_KEY) || 0, n);   // videos are counted since this version; earlier ones are in the photos
-    $('totalVidN').textContent = v.toLocaleString('he-IL');
-    $('totalImgN').textContent = (n - v).toLocaleString('he-IL');
-  }
-  function showProject() {
-    showTotal();
-    $('waitCard').style.display = iPhoneLike && waitingPick() ? '' : 'none';
-    const r = store.get(RANGE_KEY);
-    const on = iPhoneLike && r && !r.finished && (r.cur || r.next);
-    $('projCard').style.display = on ? '' : 'none';
-    if (!on) return;
-    const day = (s) => s ? s.split('-').reverse().join('.') : '';
-    const short = (ms) => new Date(ms).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', year: 'numeric' });
-    $('projInfo').innerHTML = `<div class="nums">`
-      + `<div><b>${r.reached ? esc(short(r.reached)) : '—'}</b><span>הגעת עד</span></div>`
-      + `<div><b>${r.deleted || 0}</b><span>נמחקו</span></div></div>`
-      + `<p class="muted center" style="margin-top:8px">${esc(day(r.fromDay))} – ${esc(day(r.toDay))}</p>`;
-  }
-  $('projGo').onclick = resumeProject;
-  $('waitGo').onclick = () => { show('s-load'); $('loadBtn').click(); };
-  $('waitDrop').onclick = () => { store.set(PEND_KEY, null); showProject(); };
-  $('startIos').onclick = openRange;
-  $('howShortcut3').onclick = () => openSetup('s-start');
-  $('resetSwipes').onclick = () => {
-    if (!confirm('לאפס את כל ההחלקות?\nתמונות שהשארת בעבר יופיעו שוב ואפשר יהיה למחוק אותן.')) return;
-    for (const k of Object.keys(remembered)) delete remembered[k];
-    store.set(DEC_KEY, remembered);
-    store.set(COV_KEY, []);
-    toast('ההחלקות אופסו ✓');
-  };
-  showProject();
-  $('nextBatch1').onclick = $('nextBatch2').onclick = () => { closeBatch(0); launchLoad(); };
-  const SCAN = 400;   // photos the shortcut looks at per run (its Find Photos limit)
-  const toBlob = (b64, type) => {
-    let bin;
-    try { bin = atob(String(b64 || '').replace(/[^A-Za-z0-9+/=]/g, '')); } catch { return null; }
-    if (!bin.length) return null;
-    const bytes = new Uint8Array(bin.length);
-    for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
-    return new Blob([bytes], { type: type || 'image/jpeg' });
-  };
-  const parseStamp = (s) => {
-    const m = String(s || '').trim().match(/^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)$/);
-    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
-  };
-  function loadFromText(t) {
-    // our own request is still on the clipboard: the shortcut hasn't written its answer yet
-    const notYet = (code) => showErr(`קיצורים עוד לא החזיר את התמונות. כשיסיים, לחץ שוב "להתחיל להחליק". <small style="opacity:.6">(${code}·${Math.round(String(t || '').length / 1024)}K)</small>`, true);
-    if (/^\s*\{/.test(String(t || ''))) return notYet('J');
-    let list = [];
-    let lastDate = 0, nonce = null, trailer = null;
-    for (const rec of String(t || '').split('#')) {
-      const i = rec.indexOf('|');
-      const head = (i < 0 ? rec : rec.slice(0, i)).trim();
-      if (head === 'start') { nonce = i < 0 ? '' : rec.slice(i + 1).trim(); continue; }
-      if (head === 'end') { const p = rec.split('|'); trailer = { last: parseStamp(p[1]), found: +p[2] || 0 }; continue; }
-      if (i < 0) continue;
-      const taken = head;
-      let rest = rec.slice(i + 1), ident = taken;
-      const j = rest.indexOf('|');
-      if (j >= 0) { ident = rest.slice(0, j).trim(); rest = rest.slice(j + 1); }   // "position~file name"
-      const ms = parseStamp(taken);
-      if (!ms && ident === taken) continue;   // old format needs the date
-      // no capture time: keep it anyway (identified by position), shown next to its neighbour
-      const date = ms || lastDate || Date.now();
-      if (ms) lastDate = date;
-      const rt = rest.trim();
-      if (rt === 'V' || rt.startsWith('V:')) {   // video: still frame + optional teaser
-        const parts = rt.split(':');
-        const poster = toBlob(parts[1]);
-        let teaser = parts[2] ? toBlob(parts[2], 'video/mp4') : null;
-        if (teaser) {   // Encode Media writes a QuickTime movie: tell Safari what it is
-          const head = atob(parts[2].slice(0, 24).replace(/[^A-Za-z0-9+/=]/g, ''));
-          if (head.slice(4, 8) === 'ftyp' && head.slice(8, 10) === 'qt') teaser = new Blob([teaser], { type: 'video/quicktime' });
-          else if (head.slice(4, 8) !== 'ftyp') teaser = new Blob([teaser], { type: 'video/quicktime' });   // moov/wide/mdat/free...: a QuickTime movie
-        }
-        list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'video', file: null, poster, teaser });
-        continue;
-      }
-      // only real pictures (JPEG / PNG / HEIC): anything else on the clipboard is not a card
-      if (!/^(\/9j\/|iVBORw|AAAA)/.test(rest.trim())) continue;
-      const blob = toBlob(rest);
-      if (!blob) continue;
-      list.push({ name: fmtDate(date), size: 0, date, taken: ms ? taken : '', ident, kind: 'image', file: blob });
-    }
-    let pend = store.get(PEND_KEY) || {};
-    if (pend.kind === 'delete' && pend.k && nonce === pend.k) {
-      // the answer to "delete + next photos": the deletion went through
-      recordDeleted(pend.keys || [], pend.count || 0, pend.vids || 0);
-      pend = Object.assign({}, pend, { kind: 'pick' });
-    }
-    if (pend.k && nonce && nonce !== pend.k) {
-      // the same request launched twice: the run that answered has the other id
-      const h = (store.get('swc_ks') || []).find(x => x.k === nonce);
-      const same = (a, b) => a && b && a.from === b.from && a.to === b.to && a.n === b.n;
-      if (h && same(h.q, pend.q)) { pend = Object.assign({}, pend, { k: nonce }); store.set(PEND_KEY, pend); }
-    }
-    // an older run's list still on the clipboard (or the shortcut hasn't finished yet)
-    if (nonce === null && (!list.length || pend.k)) return notYet('N');
-    if (pend.k && nonce && nonce !== pend.k) return notYet('O');
-    // identity for remembering swipes: file name + capture time (positions shift after deletes);
-    // it.ident (position~name) is what the delete uses.
-    const seen = {};
-    list.forEach(it => {
-      const nm = String(it.ident).includes('~') ? it.ident.slice(it.ident.indexOf('~') + 1) : it.ident;
-      const id = nm + '|' + it.taken;
-      seen[id] = (seen[id] || 0) + 1;
-      it.path = seen[id] > 1 ? id + '#' + seen[id] : id;
-    });
-    // Batches go oldest → newest. The next run starts at the minute where this one stopped
-    // (Shortcuts ignores seconds), so drop what is older than that and what was shown already.
-    const r0 = store.get(RANGE_KEY);
-    const rawN = list.length, rawMax = rawN ? Math.max(...list.map(it => it.date)) : 0;
-    const BATCH = (pend.q || {}).n || batchN();
-    const more = trailer ? (trailer.found >= SCAN || rawN >= BATCH) : rawN >= BATCH;
-    let upTo = trailer && trailer.last ? trailer.last : rawMax;
-    const edgeOf = (c) => list.filter(it => it.date >= c - 60000).map(it => it.path);
-    if (r0 && r0.cursor) {
-      const edge = new Set(r0.edge || []);
-      list = list.filter(it => it.date >= r0.cursor && !edge.has(it.path));
-    }
-    if (!list.length && more && r0) {
-      // everything here was already shown or swiped: move on (never stand still)
-      if (r0.cursor && upTo <= r0.cursor) upTo = Math.floor(r0.cursor / 60000) * 60000 + 60000;
-      r0.cursor = upTo; r0.edge = edgeOf(upTo); r0.next = fmtStamp(upTo); delete r0.cur; store.set(RANGE_KEY, r0);
-      store.set(PEND_KEY, null);
-      if (pend.q && pend.q.from) addCovered(pend.q.from, fmtStamp(upTo));
-      $('doneTitle').textContent = 'כבר מיינת את התמונות האלה ✓';
-      $('doneSub').textContent = r0.reached ? fmtDate(upTo) : '';
-      $('nextBatch2').style.display = '';
-      show('s-done');
-      return;
-    }
-    if (!list.length) {
-      const wasPaging = !!(r0 && r0.cursor);
-      if (r0) { delete r0.next; delete r0.cursor; delete r0.edge; delete r0.cur; r0.finished = true; store.set(RANGE_KEY, r0); }
-      store.set(PEND_KEY, null);
-      if (wasPaging || (trailer && trailer.found)) {
-        $('doneTitle').textContent = 'סיימת את כל התקופה ✓';
-        $('doneSub').textContent = '';
-        $('nextBatch2').style.display = 'none';
-        show('s-done');
-      } else { openRange(); showErr('לא נמצאו תמונות בתקופה הזו.'); }
-      return;
-    }
-    // the exact query of this batch: deleting re-runs it and picks cards by position
-    store.set('swc_batchq', pend.q || null);
-    store.set(PEND_KEY, null);
-    const r = store.get(RANGE_KEY);
-    if (r) {
-      // this batch is "in progress" until it is deleted or skipped: "continue" reloads it
-      r.cur = { from: (pend.q || {}).from || r.next || r.from, cursor: r.cursor || null, edge: r.edge || [] };
-      r.reached = Math.max(...list.map(it => it.date));
-      delete r.finished;
-      if (more) { r.cursor = upTo; r.edge = edgeOf(upTo); r.next = fmtStamp(upTo); }
-      else { delete r.next; delete r.cursor; delete r.edge; }
-      store.set(RANGE_KEY, r);
-    }
-    list.sort((a, b) => a.date - b.date);
-    // photos already kept in an earlier session don't come back (until "reset swipes")
-    const fresh = list.filter(it => remembered[it.path] !== 'k');
-    if (!fresh.length) {
-      closeBatch(0);
-      const m2 = hasNext();
-      $('doneTitle').textContent = m2 ? 'כבר מיינת את התמונות האלה ✓' : 'סיימת את כל התקופה ✓';
-      $('doneSub').textContent = '';
-      $('nextBatch2').style.display = m2 ? '' : 'none';
-      show('s-done');
-      return;
-    }
-    list = fresh;
-    mode = 'phone';
-    $('hdr').textContent = '';
-    begin(list);
-    // an older shortcut answers "start" without the request id: it has no teasers and no skipping
-    if (nonce === '') {
-      const e = $('err');
-      e.innerHTML = 'קיצור הדרך לא מעודכן. <a href="' + $('installLink').href + '" style="color:inherit;font-weight:700">להתקנה מחדש (החלף)</a>';
-      e.classList.add('show');
-    }
-  }
-  $('loadBtn').onclick = async () => {
-    let t = $('loadBox').value;
-    if (!t) { try { t = await navigator.clipboard.readText(); } catch (e) { showErr('Safari לא נתן לקרוא את הלוח. פתח את "הדבק ידנית" למטה.'); return; } }
-    loadFromText(t);
-  };
-  $('loadBox').oninput = () => { if ($('loadBox').value.includes('|')) loadFromText($('loadBox').value); };
-  $('loadAgain').onclick = () => { $('loadBox').value = ''; show('s-start'); };
-
-  // installation test
-  $('pingBtn').onclick = () => {
-    $('scName').onchange();
-    $('pingStatus').innerHTML = '<p class="muted">פותח את אפליקציית קיצורים…</p>';
-    launch(loadPayload({ from: '1971-01-01 00:00:00', to: '1971-01-01 00:00:01', n: 1 }, 'ping'), { kind: 'ping' });
-  };
-
-  let setupFrom = 's-start';
-  const openSetup = (from) => { setupFrom = from; show('s-setup'); };
-  $('howShortcut1').onclick = () => openSetup('s-start');
-  $('howShortcut2').onclick = () => openSetup('s-review');
-  $('setupBack').onclick = () => setupFrom === 's-review' && S ? showReview() : show('s-start');
-
-  // failure screen
-  function showFix(err, cancelled) {
-    const pend = store.get(PEND_KEY) || {};
-    const notFound = !cancelled && /find|exist|not found|לא נמצא|לא קיים|מצא/i.test(err || '');
-    $('fixTitle').textContent = cancelled ? 'המחיקה בוטלה' : notFound ? `קיצור הדרך "${scName()}" לא נמצא באייפון` : 'קיצור הדרך נכשל';
-    $('fixSub').textContent = cancelled
-      ? 'לא נמחק כלום. ההחלטות שלך שמורות, אפשר לנסות שוב.'
-      : notFound
-        ? 'צריך להתקין אותו פעם אחת (או לתקן את השם שלו), ואז ללחוץ "נסה שוב". ההחלטות שלך שמורות.'
-        : 'הנה ההודעה מהאייפון. ההחלטות שלך שמורות.';
-    $('fixErr').style.display = err ? '' : 'none';
-    $('fixErr').textContent = err || '';
-    if (/not allowed|allow this in settings|large amounts/i.test(err || '')) {
-      $('fixTitle').textContent = 'צריך להדליק הגדרה אחת באייפון';
-      $('fixSub').innerHTML = `${'<b>הגדרות</b> ← <b>אפליקציות</b> ← <b>קיצורים</b> ← <b>מתקדם</b> ← להדליק את <b>Allow Sharing Large Amounts of Data</b> (אפשר שיתוף כמויות גדולות של נתונים)'}. אחרי זה חזור לכאן ולחץ "נסה שוב".`;
-    }
-    $('fixRetry').style.display = pend.kind === 'pick' || (pend.payload && pend.kind === 'delete') ? '' : 'none';
-    show('s-fix');
-  }
-  $('fixInstall').onclick = () => openSetup('s-start');
-  $('fixHome').onclick = () => { if (waitingPick()) store.set(PEND_KEY, null); show('s-start'); };   // the load failed: nothing is waiting
-  $('fixRetry').onclick = () => {
-    const pend = store.get(PEND_KEY);
-    if (pend && pend.kind === 'pick') return launchPick();
-    if (!pend || !pend.payload) return show('s-start');
-    copyText(pend.payload);
-    launch(pend.payload, pend);
-  };
-
-  // coming back from Shortcuts (x-callback)
-  (() => {
-    const qs = new URLSearchParams(location.search);
-    const sc = qs.get('sc');
-    if (!sc) return;
-    history.replaceState(null, '', location.pathname);
-    let pend = store.get(PEND_KEY) || {};
-    const k = qs.get('k');
-    if (k && pend.kind !== k) {
-      pend = { kind: k, count: Number(qs.get('n')) || 0, t: Date.now() };
-      if (qs.get('qf')) pend.q = { from: qs.get('qf'), to: qs.get('qt') };
-      if (k === 'pick') store.set(PEND_KEY, pend);
-    }
-    // opened in another browser: bring the chosen period along, so "next batch" works here too
-    if (k === 'pick' && qs.get('f') && !store.get(RANGE_KEY))
-      store.set(RANGE_KEY, { from: qs.get('f'), to: qs.get('t'), fromDay: qs.get('fd'), toDay: qs.get('td') });
-    if (sc === 'ok') {
-      if (pend.kind === 'pick') {
-        fromCallback = true;
-        show('s-load');
-      } else if (pend.kind === 'ping') {
-        store.set(PEND_KEY, null);
-        openSetup('s-start');
-        $('pingStatus').innerHTML = '<p class="ok">✓ קיצור הדרך מותקן ועובד. אפשר להתחיל לנקות!</p>';
-      } else if (pend.kind === 'delete' && pend.k) {
-        fromCallback = true;   // deleted, and the next photos are on the clipboard
-        show('s-load');
-      } else if (pend.kind === 'delete') {
-        finishDeleted(pend.keys || [], pend.count || 0, pend.bytes || 0, pend.vids || 0);
-      }
-    } else if (sc === 'cancel' && pend.kind === 'ping') {
-      store.set(PEND_KEY, null);
-      openSetup('s-start');
-      $('pingStatus').innerHTML = '<p class="ok">✓ קיצור הדרך מותקן ועובד. אפשר להתחיל לנקות!</p>';
-    } else if (sc === 'cancel') {
-      showFix('', true);
-    } else {
-      showFix(qs.get('errorMessage') || 'Could not run the shortcut', false);
-      if (pend.kind === 'ping') { openSetup('s-start'); $('pingStatus').innerHTML = `<p style="color:var(--red)">✗ קיצור הדרך "${esc(scName())}" לא רץ: ${esc(qs.get('errorMessage') || '')}. התקן אותו בשלב 1, ובדוק שהשם זהה.</p>`; }
-    }
-  })();
-
-  $('copyNames').onclick = async () => {
-    try { await navigator.clipboard.writeText($('names').textContent); $('copyNames').textContent = 'הועתק ✓'; }
-    catch { $('copyNames').textContent = 'לא הצלחתי להעתיק'; }
-    setTimeout(() => $('copyNames').textContent = 'העתק רשימה', 1800);
-  };
-  if ($('dlNames')) $('dlNames').onclick = () => {
-    const blob = new Blob(['﻿' + $('names').textContent], { type: 'text/plain;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = 'to-delete.txt'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  };
-
   function reset() { releaseExcept(new Set()); thumbs.forEach(u => u && URL.revokeObjectURL(u)); thumbs.clear(); items = []; S = null; rootDir = null; mode = null; $('hdr').textContent = ''; show('s-start'); }
   $('keepBtn').onclick = () => fling(null, true);
   $('delBtn').onclick = () => fling(null, false);
@@ -1484,3 +697,4 @@
 </script>
 </body>
 </html>
+
