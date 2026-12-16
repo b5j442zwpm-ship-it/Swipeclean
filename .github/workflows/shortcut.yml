@@ -22,10 +22,22 @@ jobs:
           for n in "Swipeclean" "Swipeclean Gallery"; do
             jq -n --arg n "$n" --rawfile s "/tmp/$n.plist" '{shortcutName:$n, shortcut:$s}' > /tmp/req.json
             f="${n// /-}.shortcut"
-            code=$(curl -sS -o "$f" -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
-              --data @/tmp/req.json https://hubsign.routinehub.services/sign)
-            echo "$n HTTP $code"
-            [ "$code" = 200 ] && [ "$(head -c 4 "$f")" = AEA1 ]
+            ok=0
+            for i in 1 2 3 4; do
+              code=$(curl -sS -o "/tmp/out.shortcut" -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+                --data @/tmp/req.json https://hubsign.routinehub.services/sign || echo 000)
+              echo "$n try $i HTTP $code"
+              if [ "$code" = 200 ] && [ "$(head -c 4 /tmp/out.shortcut)" = AEA1 ]; then
+                cp /tmp/out.shortcut "$f"; ok=1; break
+              fi
+              sleep $((i * 15))
+            done
+            if [ $ok = 0 ]; then
+              # The main shortcut must be signed; the Gallery one keeps its last signed file.
+              [ "$n" = "Swipeclean" ] && exit 1
+              [ -f "$f" ] || exit 1
+              echo "::warning::$n not re-signed, keeping the previous file"
+            fi
           done
       - name: Publish release
         env:
