@@ -47,7 +47,7 @@ actions = []
 #                (Photos picked in Safari itself are re-encoded and stamped with the
 #                time they were picked, so the page can't identify them on its own.)
 #
-# {"from", "to", "times", "ranges"}  Delete the photos you swiped left: search the
+# {"from", "to", "tlist"}  Put the photos you swiped RIGHT into the album (was: delete swiped left): search the
 #                short windows in "ranges", keep those whose Date Taken (same format as
 #                above, so it always matches) is in "times", Delete Photos.
 
@@ -326,7 +326,22 @@ actions.append(action("conditional", UUID=uid(), GroupingIdentifier=if_g, WFCont
 
 actions.append(action("repeat.each", UUID=uid(), GroupingIdentifier=rep_g, WFControlFlowMode=2))
 
-actions.append(action("deletephotos", photos=att(var("ToDelete"))))
+# Into the album chosen when the shortcut was added (import question below); the user deletes
+# the album's photos in Photos. Photos' App Intent "Add Photos To Album" (iOS 18+).
+album_ix = len(actions)
+actions.append({
+    "WFWorkflowActionIdentifier": "com.apple.mobileslideshow.AddAssetsToAlbumIntent",
+    "WFWorkflowActionParameters": {
+        "UUID": uid(),
+        "AppIntentDescriptor": {
+            "BundleIdentifier": "com.apple.mobileslideshow",
+            "Name": "Photos",
+            "TeamIdentifier": "0000000000",
+            "AppIntentIdentifier": "AddAssetsToAlbumIntent",
+        },
+        "assets": att(var("ToDelete")),
+    },
+})
 # The page can ask for the next batch in the same run ("next" = a load request), so after
 # deleting you land straight on the next photos: one trip to Shortcuts instead of two.
 nx_u = uid()
@@ -339,7 +354,7 @@ actions.append(action("conditional", UUID=uid(), GroupingIdentifier=nx_g, WFCont
 open_back()
 actions.append(action("conditional", GroupingIdentifier=td_g, WFControlFlowMode=1))
 actions.append(action("alert", WFAlertActionTitle="Swipeclean", WFAlertActionCancelButtonShown=False,
-                      WFAlertActionMessage="אין כאן מה למחוק. פותחים את אפליקציית Swipeclean, מחליקים, ולוחצים שם על מחיקה. הקיצור הזה רץ משם לבד."))
+                      WFAlertActionMessage="אין כאן מה להכניס לאלבום. פותחים את Swipeclean, מחליקים ימינה, ולוחצים שם על 'הכנס לאלבום'. הקיצור הזה רץ משם לבד."))
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=td_g, WFControlFlowMode=2))
 
 actions.append(action("conditional", UUID=uid(), GroupingIdentifier=pick_g, WFControlFlowMode=2))
@@ -349,7 +364,10 @@ shortcut = {
     "WFWorkflowMinimumClientVersion": 900,
     "WFWorkflowMinimumClientVersionString": "900",
     "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59446},
-    "WFWorkflowImportQuestions": [],
+    "WFWorkflowImportQuestions": [
+        {"ActionIndex": album_ix, "Category": "Parameter", "ParameterKey": "album",
+         "Text": "לאיזה אלבום להכניס את מה שתחליק ימינה?"},
+    ],
     "WFWorkflowTypes": [],
     "WFWorkflowHasOutputFallback": False,
     "WFWorkflowHasShortcutInputVariables": True,
