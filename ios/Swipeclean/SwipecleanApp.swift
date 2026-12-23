@@ -25,7 +25,12 @@ enum Theme {
     static let amber = Color(red: 1.0, green: 0.71, blue: 0.28)
 }
 
-enum Decision: String { case keep = "k", delete = "d" }
+/// Right swipe puts the photo in the chosen album, left swipe leaves it alone.
+/// (Old "d" = marked for delete from version 1.1 is dropped on load.)
+enum Decision: String { case keep = "k", album = "a" }
+
+/// Reference-type box, so a value made inside performChanges can be read after it.
+final class Box<T> { var value: T?; init() {} }
 
 enum SortOrder: String, CaseIterable, Identifiable {
     case oldest, newest, random
@@ -87,10 +92,13 @@ final class PhotoStore: ObservableObject {
     @Published var busy: String?
     @Published var progress: Double = 0
 
-    // lifetime totals (like the web app's home counter)
-    @Published var totalPhotos = UserDefaults.standard.integer(forKey: "swc_total_photo")
-    @Published var totalVideos = UserDefaults.standard.integer(forKey: "swc_total_video")
-    @Published var totalBytes = Int64(UserDefaults.standard.double(forKey: "swc_total_bytes"))
+    // the album right swipes go into
+    @Published var albumID: String? = UserDefaults.standard.string(forKey: "swc_album") {
+        didSet { UserDefaults.standard.set(albumID, forKey: "swc_album") }
+    }
+    @Published var albumTitle = ""
+    @Published var albumCount = 0
+    @Published var error: String?
 
     /// file sizes known so far (big videos mode, deletions)
     @Published var sizes: [String: Int64] = [:]
@@ -120,11 +128,96 @@ final class PhotoStore: ObservableObject {
             decisions = saved.compactMapValues { Decision(rawValue: $0) }
         }
         Self.imageManager.allowsCachingHighQualityImages = true
+        refreshAlbum()
+    }
+
+    // MARK: Album
+
+    var album: PHAssetCollection? {
+        guard let id = albumID else { return nil }
+        return PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject
+    }
+
+    /// The user's own albums (ones a photo can be added to), newest first.
+    struct AlbumRow: Identifiable {
+        let album: PHAssetCollection
+        let count: Int
+        var id: String { album.localIdentifier }
+    }
+
+    func userAlbums() -> [AlbumRow] {
+        var out: [AlbumRow] = []
+        PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: nil).enumerateObjects { c, _, _ in
+            guard c.canPerform(.addContent) else { return }
+            out.append(AlbumRow(album: c, count: PHAsset.fetchAssets(in: c, options: nil).count))
+        }
+        return out.reversed()
+    }
+
+    func chooseAlbum(_ c: PHAssetCollection) {
+        albumID = c.localIdentifier
+        refreshAlbum()
+    }
+
+    func createAlbum(named name: String) async {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        let box = Box<String>()
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let r = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: title)
+                box.value = r.placeholderForCreatedAssetCollection.localIdentifier
+            }
+            albumID = box.value
+            refreshAlbum()
+        } catch {
+            self.error = "לא הצלחתי ליצור את האלבום"
+        }
+    }
+
+    /// Name and size of the chosen album. If the user deleted it in Photos, forget it.
+    func refreshAlbum() {
+        guard auth == .authorized else { return }
+        if let c = album {
+            albumTitle = c.localizedTitle ?? ""
+            albumCount = PHAsset.fetchAssets(in: c, options: nil).count
+        } else {
+            albumID = nil; albumTitle = ""; albumCount = 0
+        }
+    }
+
+    /// Ids of the photos already in the chosen album: never shown again.
+    nonisolated private static func albumMembers(_ c: PHAssetCollection?) -> Set<String> {
+        guard let c else { return [] }
+        var ids = Set<String>()
+        PHAsset.fetchAssets(in: c, options: nil).enumerateObjects { a, _, _ in ids.insert(a.localIdentifier) }
+        return ids
+    }
+
+    private func change(_ assets: [PHAsset], add: Bool) async -> Bool {
+        guard let c = album, !assets.isEmpty else { return false }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let r = PHAssetCollectionChangeRequest(for: c)
+                if add { r?.addAssets(assets as NSArray) } else { r?.removeAssets(assets as NSArray) }
+            }
+            albumCount = PHAsset.fetchAssets(in: c, options: nil).count
+            return true
+        } catch {
+            self.error = add ? "לא הצלחתי להוסיף לאלבום" : "לא הצלחתי להוציא מהאלבום"
+            return false
+        }
+    }
+
+    /// Opens the Photos app (the user deletes the album's photos there).
+    func openPhotos() {
+        if let u = URL(string: "photos-redirect://") { UIApplication.shared.open(u) }
     }
 
     func requestAccess() async {
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         auth = status
+        refreshAlbum()
     }
 
     // MARK: Years & months
@@ -153,16 +246,17 @@ final class PhotoStore: ObservableObject {
     /// Counts photos per year/month (and how many are still unsorted), off the main thread.
     func scanMonths() async {
         busy = "סופר תמונות…"; progress = 0
-        let decided = decisions, vids = includeVideos
+        let decided = decisions, vids = includeVideos, col = album
         let m = await Task.detached(priority: .userInitiated) { () -> [MonthKey: MonthInfo] in
             let cal = Calendar.current
             var m: [MonthKey: MonthInfo] = [:]
+            let inAlbum = Self.albumMembers(col)
             PHAsset.fetchAssets(with: Self.baseOptions(ascending: true, videos: vids)).enumerateObjects { a, _, _ in
                 guard let d = a.creationDate else { return }
                 let c = cal.dateComponents([.year, .month], from: d)
                 let k = MonthKey(year: c.year ?? 0, month: c.month ?? 1)
                 m[k, default: MonthInfo()].total += 1
-                if decided[a.localIdentifier] == nil { m[k, default: MonthInfo()].pending += 1 }
+                if decided[a.localIdentifier] == nil && !inAlbum.contains(a.localIdentifier) { m[k, default: MonthInfo()].pending += 1 }
             }
             return m
         }.value
@@ -193,6 +287,7 @@ final class PhotoStore: ObservableObject {
         mode = m
         currentMonth = nil
         pruneDecisions()
+        refreshAlbum()
         switch m {
         case .all, .month:
             let opts = Self.baseOptions(ascending: order != .newest, videos: includeVideos)
@@ -217,11 +312,12 @@ final class PhotoStore: ObservableObject {
 
     private func fill(_ fetch: @escaping () -> PHFetchResult<PHAsset>) async {
         busy = "טוען…"; progress = 0
-        let decided = decisions, shuffle = order == .random
+        let decided = decisions, shuffle = order == .random, col = album
         let list = await Task.detached(priority: .userInitiated) { () -> [PHAsset] in
             var pending: [PHAsset] = []
+            let inAlbum = Self.albumMembers(col)
             fetch().enumerateObjects { a, _, _ in
-                if decided[a.localIdentifier] == nil { pending.append(a) }
+                if decided[a.localIdentifier] == nil && !inAlbum.contains(a.localIdentifier) { pending.append(a) }
             }
             if shuffle { pending.shuffle() }
             return pending
@@ -232,6 +328,7 @@ final class PhotoStore: ObservableObject {
 
     private func setQueue(_ list: [PHAsset]) {
         Self.imageManager.stopCachingImagesForAllAssets()
+        addedNow = 0
         queue = list
         history = []
         index = 0
@@ -247,11 +344,12 @@ final class PhotoStore: ObservableObject {
     /// All unsorted videos, biggest file first.
     private func loadBigVideos() async {
         busy = "בודק גודל סרטונים…"; progress = 0
-        let decided = decisions
+        let decided = decisions, col = album
         let vids = await Task.detached(priority: .userInitiated) { () -> [PHAsset] in
             var out: [PHAsset] = []
+            let inAlbum = Self.albumMembers(col)
             PHAsset.fetchAssets(with: .video, options: nil).enumerateObjects { a, _, _ in
-                if decided[a.localIdentifier] == nil { out.append(a) }
+                if decided[a.localIdentifier] == nil && !inAlbum.contains(a.localIdentifier) { out.append(a) }
             }
             return out
         }.value
@@ -330,7 +428,7 @@ final class PhotoStore: ObservableObject {
     /// and near-identical ones taken close together (bursts, retakes).
     private func findDuplicates() async {
         busy = "מחפש כפילויות…"; progress = 0
-        let decided = decisions
+        let decided = decisions, col = album
         let assets = await Task.detached(priority: .userInitiated) { () -> [PHAsset] in
             var out: [PHAsset] = []
             PHAsset.fetchAssets(with: Self.baseOptions(ascending: true, videos: false)).enumerateObjects { a, _, _ in
@@ -363,7 +461,8 @@ final class PhotoStore: ObservableObject {
 
         let sigs = cache
         let groups = await Task.detached(priority: .userInitiated) { () -> [[PHAsset]] in
-            let items = assets.filter { sigs[$0.localIdentifier] != nil && decided[$0.localIdentifier] == nil }
+            let inAlbum = Self.albumMembers(col)
+            let items = assets.filter { sigs[$0.localIdentifier] != nil && decided[$0.localIdentifier] == nil && !inAlbum.contains($0.localIdentifier) }
             let n = items.count
             var parent = Array(0..<n)
             func find(_ i: Int) -> Int { var i = i; while parent[i] != i { parent[i] = parent[parent[i]]; i = parent[i] }; return i }
@@ -398,11 +497,14 @@ final class PhotoStore: ObservableObject {
         busy = nil
     }
 
-    /// Duplicates screen: best photo kept, the ones the user left marked go to the delete list.
-    func applyDuplicates(delete ids: Set<String>) {
-        for g in dupGroups {
-            for a in g { decisions[a.localIdentifier] = ids.contains(a.localIdentifier) ? .delete : .keep }
-        }
+    /// Duplicates screen: best photo stays out, the ones the user left marked go into the album.
+    func applyDuplicates(album ids: Set<String>) async {
+        let all = dupGroups.flatMap { $0 }
+        let picked = all.filter { ids.contains($0.localIdentifier) }
+        guard await change(picked, add: true) else { return }
+        for a in all { decisions[a.localIdentifier] = ids.contains(a.localIdentifier) ? .album : .keep }
+        dupGroups = []
+        lastResult = "\(picked.count) נוספו לאלבום \(albumTitle) ✨"
         save()
     }
 
@@ -410,7 +512,8 @@ final class PhotoStore: ObservableObject {
 
     var current: PHAsset? { index < queue.count ? queue[index] : nil }
     var next: PHAsset? { index + 1 < queue.count ? queue[index + 1] : nil }
-    var deleteCount: Int { decisions.values.filter { $0 == .delete }.count }
+    /// Right swipes in this session (shown on the swipe screen).
+    @Published var addedNow = 0
 
     /// Prepares the next few cards so they show instantly.
     private func preheat() {
@@ -431,22 +534,34 @@ final class PhotoStore: ObservableObject {
         history.append(a.localIdentifier)
         index += 1
         save()
+        guard d == .album else { return }
+        addedNow += 1
+        // straight into the album; if that fails, the photo comes back as the current card
+        Task {
+            if await !change([a], add: true) {
+                decisions[a.localIdentifier] = nil
+                addedNow -= 1
+                if let i = history.lastIndex(of: a.localIdentifier) { history.remove(at: i) }
+                if let p = queue.firstIndex(where: { $0.localIdentifier == a.localIdentifier }), p < index {
+                    queue.remove(at: p)
+                    queue.insert(a, at: index - 1)
+                    index -= 1
+                }
+                save()
+            }
+        }
     }
 
     func undo() {
         guard let last = history.popLast() else { return }
+        let was = decisions[last]
         decisions[last] = nil
         index = max(0, index - 1)
         save()
-    }
-
-    func markedAssets() -> [PHAsset] {
-        let ids = decisions.filter { $0.value == .delete }.map(\.key)
-        guard !ids.isEmpty else { return [] }
-        let r = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
-        var out: [PHAsset] = []
-        r.enumerateObjects { a, _, _ in out.append(a) }
-        return out.sorted { ($0.creationDate ?? .distantPast) < ($1.creationDate ?? .distantPast) }
+        if was == .album, let a = queue.first(where: { $0.localIdentifier == last }) {
+            addedNow = max(0, addedNow - 1)
+            Task { _ = await change([a], add: false) }
+        }
     }
 
     /// Forget decisions about photos that no longer exist.
@@ -458,39 +573,6 @@ final class PhotoStore: ObservableObject {
         if alive.count != decisions.count {
             decisions = decisions.filter { alive.contains($0.key) }
             save()
-        }
-    }
-
-    /// Deletes for real. iOS shows its own "Delete N items?" confirmation;
-    /// deleted items stay 30 days in Recently Deleted.
-    func deleteMarked(_ assets: [PHAsset]) async {
-        guard !assets.isEmpty else { return }
-        let known = sizes
-        let bytes = await Task.detached(priority: .userInitiated) { () -> Int64 in
-            assets.reduce(0) { $0 + (known[$1.localIdentifier] ?? Self.fileSize($1)) }
-        }.value
-        do {
-            try await PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.deleteAssets(assets as NSArray)
-            }
-            let v = assets.filter { $0.mediaType == .video }.count
-            let p = assets.count - v
-            totalPhotos += p; totalVideos += v; totalBytes += bytes
-            UserDefaults.standard.set(totalPhotos, forKey: "swc_total_photo")
-            UserDefaults.standard.set(totalVideos, forKey: "swc_total_video")
-            UserDefaults.standard.set(Double(totalBytes), forKey: "swc_total_bytes")
-            let gone = Set(assets.map(\.localIdentifier))
-            for id in gone { decisions[id] = nil }
-            queue.removeAll { gone.contains($0.localIdentifier) }
-            dupGroups = dupGroups.map { $0.filter { !gone.contains($0.localIdentifier) } }.filter { $0.count > 1 }
-            index = min(index, queue.count)
-            var parts: [String] = []
-            if p > 0 { parts.append("\(p) תמונות") }
-            if v > 0 { parts.append("\(v) סרטונים") }
-            lastResult = "נמחקו " + parts.joined(separator: " ו-") + (bytes > 0 ? " · פונו \(formatBytes(bytes))" : "") + " ✨"
-            save()
-        } catch {
-            lastResult = "המחיקה בוטלה או נכשלה"
         }
     }
 

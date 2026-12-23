@@ -163,8 +163,8 @@
       <small>אם זה נפתח שוב בתוך האפליקציה: לחץ על <b>⋯</b> או על סמל השיתוף ובחר <b>פתח בספארי</b>, או העתק לספארי: <span dir="ltr">b5j442zwpm-ship-it.github.io/Swipeclean</span></small>
     </div>
     <div class="hero ios-only"><div class="big">🧹</div><h1 class="center" style="margin:0">מנקים את הגלריה</h1>
-      <div class="totalDel" id="totalDel" style="display:none"><b id="totalDelN">0</b><span>מחקת עד היום</span>
-        <div class="split"><span>📷 <b id="totalImgN">0</b> תמונות</span><span>🎬 <b id="totalVidN">0</b> סרטונים</span></div></div></div>
+      <div class="totalDel" id="totalDel" style="display:none"><b id="totalDelN">0</b><span id="totalDelL">מחקת עד היום</span>
+        <div class="split" id="totalSplit"><span>📷 <b id="totalImgN">0</b> תמונות</span><span>🎬 <b id="totalVidN">0</b> סרטונים</span></div></div></div>
     <div class="desk">
       <div class="big" style="margin-top:8px">🧹</div>
       <h1 class="center">מנקים את הגלריה בהחלקה</h1>
@@ -248,7 +248,7 @@
   <section class="screen" id="s-review">
     <h1 id="revTitle">בטוח שאתה רוצה למחוק?</h1>
     <div class="stats">
-      <div class="stat"><b id="stDel">0</b><span>למחיקה</span></div>
+      <div class="stat"><b id="stDel">0</b><span id="stDelL">למחיקה</span></div>
       <div class="stat"><b id="stSize">0</b><span>מקום שיתפנה</span></div>
       <div class="stat"><b id="stKeep">0</b><span>נשארות</span></div>
     </div>
@@ -396,6 +396,7 @@
     <h1 class="center" id="doneTitle"></h1>
     <p class="center" id="doneSub"></p>
     <button class="btn" id="nextBatch2" style="display:none">המשך לתמונות הבאות</button>
+    <a class="btn ghost" id="openPhotos" href="photos-redirect://" style="display:none;text-decoration:none">פתח את אפליקציית תמונות</a>
     <button class="btn ghost" id="again">ניקוי נוסף</button>
     <div style="flex:1"></div>
   </section>
@@ -448,7 +449,7 @@
   window.__swc = () => ({ items, S });   // for tests
   const DEC_KEY = 'swc_decisions';
   // all photos ever deleted with the app (never reset); starts from what the current cleaning already counted
-  const TOTAL_KEY = 'swc_total_del', VID_KEY = 'swc_total_vid';
+  const TOTAL_KEY = 'swc_total_del', VID_KEY = 'swc_total_vid', ALB_KEY = 'swc_total_alb';
   const totalDeleted = () => { const t = store.get(TOTAL_KEY); if (typeof t === 'number') return t;
     const r = store.get('swc_range2'); return (r && r.deleted) || 0; };   // remembered across visits, keyed by file identity
   const remembered = store.get(DEC_KEY) || {};
@@ -526,7 +527,12 @@
     // picked through the Swipeclean shortcut, which sends back each photo's real
     // Date Taken + a preview; you swipe here; the shortcut deletes exactly those.
     $('pickFiles').querySelector('b').innerHTML = 'תמונות מהאייפון <span class="tag">מוחק באמת</span>';
-    $('pickFiles').querySelector('small').textContent = 'בוחרים תקופה (או את כל הגלריה), והתמונות נטענות לכאן. מחליקים: ימינה נשאר, שמאלה נמחק. בסוף לחיצה אחת מוחקת את כל מה שהחלקת שמאלה.';
+    $('pickFiles').querySelector('small').textContent = 'בוחרים תקופה (או את כל הגלריה), והתמונות נטענות לכאן. מחליקים: ימינה לאלבום, שמאלה דלג. בסוף לחיצה אחת מכניסה לאלבום את כל מה שהחלקת ימינה, ומשם מוחקים באפליקציית תמונות.';
+    $('delBtn').textContent = '✕'; $('delBtn').setAttribute('aria-label', 'דלג'); $('delBtn').style.color = 'var(--muted)';
+    $('keepBtn').textContent = '📁'; $('keepBtn').setAttribute('aria-label', 'לאלבום');
+    $('keepRest').textContent = '⏭ לדלג על השאר';
+    $('nextBatch1').textContent = 'דלג לתמונות הבאות';
+    $('sentDone').textContent = 'הוכנסו לאלבום ✓';
     $('pickAll').style.display = 'none';
     document.body.classList.add('ios');
   }
@@ -661,7 +667,8 @@
 
   function cardHTML(it, active) {
     return `<div class="media">${mediaHTML(it, active)}
-        <div class="stamp keep">נשאר</div><div class="stamp del">למחוק</div></div>
+        ${albumMode() ? '<div class="stamp keep">לאלבום</div><div class="stamp del" style="color:var(--muted);border-color:var(--muted)">דלג</div>'
+          : '<div class="stamp keep">נשאר</div><div class="stamp del">למחוק</div>'}</div>
       <div class="info">
         <div class="t">${mode === 'phone' ? (it.kind === 'video' ? 'סרטון מהאייפון' : 'תמונה מהאייפון') : esc(it.path)}</div>
         <div class="x"><span>${it.taken || mode === 'folder' ? '📷 ' : ''}${fmtDate(it.date)}</span>${mode === 'phone' ? '' : `<span>${fmtSize(it.size)}</span>`}${it.kind === 'video' ? '<span>🎬 סרטון</span>' : ''}</div>
@@ -670,13 +677,16 @@
 
   // ---------- swipe ----------
   const countDel = () => Object.values(S.dec).filter(v => v === 'd').length;
+  // iPhone: right swipes go into an album (the shortcut's "Add Photos To Album"); you delete them in Photos
+  const albumMode = () => mode === 'phone';
+  const markIcon = () => albumMode() ? '📁' : '🗑';
 
   function renderDeck() {
     const deck = $('deck');
     deck.innerHTML = '';
     const total = items.length;
     $('progText').textContent = `${Math.min(S.idx + 1, total)} מתוך ${total}`;
-    $('delText').textContent = `🗑 ${countDel()}`;
+    $('delText').textContent = `${markIcon()} ${countDel()}`;
     $('progBar').style.width = (S.idx / total * 100) + '%';
     $('undoBtn').disabled = S.history.length === 0;
     if (S.idx >= total) { showReview(); return; }
@@ -734,18 +744,22 @@
   }
 
   let busy = false;
-  function fling(card, isKeep) {
+  // right = true for a swipe (or button / arrow key) to the right.
+  // iPhone: right = into the album ('d', the marked list the shortcut gets), left = skip ('k').
+  // Computer folder mode: right = keep, left = delete.
+  function fling(card, right) {
     if (busy || !S || S.idx >= items.length) return;
     busy = true;
     card = card || $('deck').querySelector('.tcard:not(.under)');
     if (card) {
-      card.querySelector(isKeep ? '.stamp.keep' : '.stamp.del').style.opacity = 1;
+      card.querySelector(right ? '.stamp.keep' : '.stamp.del').style.opacity = 1;
       card.style.transition = 'transform .3s ease-out';
       const w = window.innerWidth;
-      card.style.transform = `translate(${isKeep ? w : -w}px, 40px) rotate(${isKeep ? 30 : -30}deg)`;
+      card.style.transform = `translate(${right ? w : -w}px, 40px) rotate(${right ? 30 : -30}deg)`;
     }
     const it = items[S.idx];
-    S.dec[it.key] = isKeep ? 'k' : 'd';
+    const keepIt = albumMode() ? !right : right;
+    S.dec[it.key] = keepIt ? 'k' : 'd';
     S.history.push(it.key);
     S.idx++;
     saveDecisions();
@@ -808,15 +822,17 @@
     $('stDel').textContent = del.length;
     $('stSize').textContent = mode === 'phone' ? '—' : fmtSize(del.reduce((s, it) => s + it.size, 0));
     $('stKeep').textContent = items.length - del.length;
+    $('revTitle').textContent = albumMode() ? 'להכניס לאלבום?' : 'בטוח שאתה רוצה למחוק?';
+    $('stDelL').textContent = albumMode() ? 'לאלבום' : 'למחיקה';
     $('revSub').textContent = del.length
       ? `לחיצה על תמונה מבטלת את הסימון שלה.${S.idx < items.length ? ` עברת על ${decided.length} מתוך ${items.length}.` : ''}`
-      : 'לא סימנת שום דבר למחיקה.';
+      : albumMode() ? 'לא החלקת שום דבר ימינה.' : 'לא סימנת שום דבר למחיקה.';
     $('grid').innerHTML = del.map((it, i) => {
       let inner = `<div class="fn">${esc(it.name)}</div>`;
       if (it.kind === 'image') inner += `<img alt="" data-thumb="${esc(it.key)}"${thumbs.has(it.key) ? ` src="${thumbs.get(it.key)}"` : ''}>`;
       else if (it.poster) inner = `<div class="fn">🎬 ${esc(it.name)}</div><img alt="" data-thumb="${esc(it.key)}"${thumbs.has(it.key) ? ` src="${thumbs.get(it.key)}"` : ''}>`;
       else inner = `<div class="fn">🎬<br>${esc(it.name)}</div>`;
-      return `<div class="cell" data-k="${esc(it.key)}">${inner}<div class="badge">🗑</div></div>`;
+      return `<div class="cell" data-k="${esc(it.key)}">${inner}<div class="badge">${markIcon()}</div></div>`;
     }).join('');
     queueThumbs(del);
     $('grid').querySelectorAll('.cell').forEach(c => c.onclick = () => {
@@ -841,7 +857,7 @@
     $('deleteBtn').textContent = `מחק ${del.length} קבצים`;
     $('deleteBtn').disabled = !del.length;
     const { list, manual } = phonePlan();
-    $('phoneDelBtn').textContent = `כן, מחק ${list.length} תמונות מהאייפון`;
+    $('phoneDelBtn').textContent = albumMode() ? `כן, הכנס ${list.length} לאלבום` : `כן, מחק ${list.length} תמונות מהאייפון`;
     $('phoneDelBtn').disabled = !list.length;
     $('manualBox').style.display = manual.length ? 'flex' : 'none';
     $('manualNote').innerHTML = `<b>${manual.length} קבצים יצטרכו מחיקה ידנית</b> (סרטונים, או תמונות בלי זמן צילום, או תמונה שצולמה באותה שנייה בדיוק כמו תמונה ששמרת). הנה הרשימה שלהם:`;
@@ -1023,7 +1039,8 @@
     lastPayload = JSON.stringify(req);
     lastSent = list;
     $('payloadBox').value = lastPayload;
-    $('sentSub').textContent = `שלחתי ${list.length} תמונות לקיצור הדרך ${scName()}. אשר את המחיקה, ואז חזור לכאן.`;
+    $('sentSub').textContent = albumMode() ? `שלחתי ${list.length} תמונות לקיצור הדרך ${scName()}, שמכניס אותן לאלבום. אחר כך חזור לכאן.`
+      : `שלחתי ${list.length} תמונות לקיצור הדרך ${scName()}. אשר את המחיקה, ואז חזור לכאן.`;
     if (!pending.k) show('s-sent');
     launch(lastPayload, pending);
   };
@@ -1032,17 +1049,26 @@
   $('sentBack').onclick = showReview;
   // bookkeeping of a finished deletion (counters, forget the swipes, close the batch)
   function recordDeleted(keys, count, vids) {
-    store.set(TOTAL_KEY, totalDeleted() + (count || 0));
-    store.set(VID_KEY, (+store.get(VID_KEY) || 0) + (vids || 0));
-    keys.forEach(k => delete remembered[k]);
+    if (albumMode() || (!mode && iPhoneLike)) {
+      // in the album now, still in the gallery: remember them ('a') so they never load again
+      store.set(ALB_KEY, (+store.get(ALB_KEY) || 0) + (count || 0));
+      keys.forEach(k => remembered[k] = 'a');
+    } else {
+      store.set(TOTAL_KEY, totalDeleted() + (count || 0));
+      store.set(VID_KEY, (+store.get(VID_KEY) || 0) + (vids || 0));
+      keys.forEach(k => delete remembered[k]);
+    }
     store.set(DEC_KEY, remembered);
     if (mode === 'phone' || !mode) closeBatch(count);
   }
   function finishDeleted(keys, count, bytes, vids) {
+    const alb = albumMode() || (!mode && iPhoneLike);
     recordDeleted(keys, count, vids);
     store.set(PEND_KEY, null);
-    $('doneTitle').textContent = `${count} תמונות נמחקו מהאייפון`;
-    $('doneSub').textContent = `${bytes ? `פינית בערך ${fmtSize(bytes)}. ` : ''}כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
+    $('doneTitle').textContent = alb ? `${count} הוכנסו לאלבום` : `${count} תמונות נמחקו מהאייפון`;
+    $('doneSub').textContent = alb ? 'כשתסיים, פתח את האלבום באפליקציית תמונות ומחק משם.'
+      : `${bytes ? `פינית בערך ${fmtSize(bytes)}. ` : ''}כדי לפנות את המקום מיד, רוקן את "נמחקו לאחרונה" באפליקציית התמונות.`;
+    $('openPhotos').style.display = alb ? '' : 'none';
     if (S) releaseExcept(new Set());
     $('nextBatch2').style.display = hasNext() ? '' : 'none';
     show('s-done');
@@ -1102,7 +1128,7 @@
     const from = q.from.slice(0, 16), to = q.to;
     const kept = [];
     for (const [key, v] of Object.entries(remembered)) {
-      if (v !== 'k' || key.includes('#')) continue;
+      if ((v !== 'k' && v !== 'a') || key.includes('#')) continue;   // kept, or already in the album
       const bar = key.lastIndexOf('|'), tm = key.slice(bar + 1);
       if (tm.length === 19 && tm >= from && tm <= to) kept.push([tm, key]);
     }
@@ -1168,6 +1194,14 @@
     launchLoad();
   }
   function showTotal() {
+    if (iPhoneLike) {
+      const a = +store.get(ALB_KEY) || 0;
+      $('totalDel').style.display = a > 0 ? '' : 'none';
+      $('totalDelN').textContent = a.toLocaleString('he-IL');
+      $('totalDelL').textContent = 'הכנסת לאלבום';
+      $('totalSplit').style.display = 'none';
+      return;
+    }
     const n = totalDeleted();
     $('totalDel').style.display = n > 0 ? '' : 'none';
     $('totalDelN').textContent = n.toLocaleString('he-IL');
@@ -1186,7 +1220,7 @@
     const short = (ms) => new Date(ms).toLocaleDateString('he-IL', { day: 'numeric', month: 'short', year: 'numeric' });
     $('projInfo').innerHTML = `<div class="nums">`
       + `<div><b>${r.reached ? esc(short(r.reached)) : '—'}</b><span>הגעת עד</span></div>`
-      + `<div><b>${r.deleted || 0}</b><span>נמחקו</span></div></div>`
+      + `<div><b>${r.deleted || 0}</b><span>${iPhoneLike ? 'לאלבום' : 'נמחקו'}</span></div></div>`
       + `<p class="muted center" style="margin-top:8px">${esc(day(r.fromDay))} – ${esc(day(r.toDay))}</p>`;
   }
   $('projGo').onclick = resumeProject;
@@ -1195,7 +1229,7 @@
   $('startIos').onclick = openRange;
   $('howShortcut3').onclick = () => openSetup('s-start');
   $('resetSwipes').onclick = () => {
-    if (!confirm('לאפס את כל ההחלקות?\nתמונות שהשארת בעבר יופיעו שוב ואפשר יהיה למחוק אותן.')) return;
+    if (!confirm('לאפס את כל ההחלקות?\nתמונות שכבר עברת עליהן יופיעו שוב.')) return;
     for (const k of Object.keys(remembered)) delete remembered[k];
     store.set(DEC_KEY, remembered);
     store.set(COV_KEY, []);
@@ -1377,9 +1411,9 @@
   function showFix(err, cancelled) {
     const pend = store.get(PEND_KEY) || {};
     const notFound = !cancelled && /find|exist|not found|לא נמצא|לא קיים|מצא/i.test(err || '');
-    $('fixTitle').textContent = cancelled ? 'המחיקה בוטלה' : notFound ? `קיצור הדרך "${scName()}" לא נמצא באייפון` : 'קיצור הדרך נכשל';
+    $('fixTitle').textContent = cancelled ? (iPhoneLike ? 'בוטל' : 'המחיקה בוטלה') : notFound ? `קיצור הדרך "${scName()}" לא נמצא באייפון` : 'קיצור הדרך נכשל';
     $('fixSub').textContent = cancelled
-      ? 'לא נמחק כלום. ההחלטות שלך שמורות, אפשר לנסות שוב.'
+      ? (iPhoneLike ? 'לא השתנה כלום. ' : 'לא נמחק כלום. ') + 'ההחלטות שלך שמורות, אפשר לנסות שוב.'
       : notFound
         ? 'צריך להתקין אותו פעם אחת (או לתקן את השם שלו), ואז ללחוץ "נסה שוב". ההחלטות שלך שמורות.'
         : 'הנה ההודעה מהאייפון. ההחלטות שלך שמורות.';
