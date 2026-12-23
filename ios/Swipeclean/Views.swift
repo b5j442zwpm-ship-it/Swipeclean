@@ -6,8 +6,9 @@ import AVFoundation
 
 struct RootView: View {
     @EnvironmentObject var store: PhotoStore
+    @Environment(\.scenePhase) private var phase
     @State private var screen: Screen = .start
-    enum Screen { case start, swipe, review, months, dups }
+    enum Screen { case start, swipe, album, months, dups }
 
     var body: some View {
         ZStack {
@@ -17,7 +18,7 @@ struct RootView: View {
                 switch screen {
                 case .start: StartView(go: { screen = $0 })
                 case .swipe: SwipeView(go: { screen = $0 })
-                case .review: ReviewView(go: { screen = $0 })
+                case .album: AlbumPickerView(go: { screen = $0 })
                 case .months: MonthsView(go: { screen = $0 })
                 case .dups: DupsView(go: { screen = $0 })
                 }
@@ -31,6 +32,11 @@ struct RootView: View {
             if let msg = store.busy {
                 BusyOverlay(text: msg, progress: store.progress)
             }
+        }
+        // back from Photos (where the album was emptied): update the count
+        .onChange(of: phase) { _, p in if p == .active { store.refreshAlbum() } }
+        .alert(store.error ?? "", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
+            Button("אישור", role: .cancel) {}
         }
     }
 }
@@ -105,7 +111,7 @@ struct PermissionView: View {
             Spacer()
             Text("🧹").font(.system(size: 64))
             Text("מנקים את הגלריה בהחלקה").font(.system(size: 28, weight: .heavy))
-            Text("ימינה התמונה נשארת, שמאלה היא מסומנת למחיקה. בסוף עוברים על הכל ומוחקים בבת אחת.")
+            Text("ימינה התמונה נכנסת לאלבום שבחרת, שמאלה מדלגים. אחר כך מוחקים את האלבום באפליקציית תמונות.")
                 .foregroundStyle(Theme.muted).multilineTextAlignment(.center)
             Spacer()
             BigButton(title: "תן גישה לתמונות") { Task { await store.requestAccess() } }
@@ -157,22 +163,14 @@ struct StartView: View {
                 HStack { Header(); Spacer() }
                 Text("ניקוי הגלריה").font(.system(size: 30, weight: .heavy))
 
-                if store.totalPhotos + store.totalVideos > 0 {
-                    HStack(spacing: 10) {
-                        stat("📷 \(store.totalPhotos)", "תמונות נמחקו")
-                        stat("🎬 \(store.totalVideos)", "סרטונים נמחקו")
-                        if store.totalBytes > 0 { stat(formatBytes(store.totalBytes), "פונו") }
-                    }
-                }
+                albumCard
                 if let msg = store.lastResult {
                     Text(msg).foregroundStyle(Theme.green).font(.subheadline)
-                }
-                if store.deleteCount > 0 {
-                    BigButton(title: "🗑 \(store.deleteCount) מסומנים – לסיכום ולמחיקה", color: Theme.red, fg: .white) { go(.review) }
                 }
 
                 BigButton(title: "כל הגלריה ברצף") { run(.all, then: .swipe) }
                 GhostButton(title: "לפי שנים וחודשים") {
+                    guard store.albumID != nil else { go(.album); return }
                     Task { await store.scanMonths(); go(.months) }
                 }
                 HStack(spacing: 10) {
@@ -198,7 +196,37 @@ struct StartView: View {
 
     private func run(_ m: Mode, then s: RootView.Screen) {
         store.lastResult = nil
+        guard store.albumID != nil else { go(.album); return }
         Task { await store.start(m); go(s) }
+    }
+
+    /// The album right swipes go into, and the way to Photos to delete it.
+    @ViewBuilder private var albumCard: some View {
+        if store.albumID == nil {
+            Button { go(.album) } label: {
+                VStack(spacing: 6) {
+                    Text("📁").font(.system(size: 36))
+                    Text("בחר אלבום").font(.title3.bold()).foregroundStyle(.white)
+                    Text("לשם ייכנס כל מה שתחליק ימינה").font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity).padding(20)
+                .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
+                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Theme.green, lineWidth: 2))
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("📁 \(store.albumTitle)").font(.title3.bold()).lineLimit(1)
+                    Spacer()
+                    Button("החלף") { go(.album) }.font(.subheadline)
+                }
+                Text("\(store.albumCount) באלבום").foregroundStyle(Theme.muted)
+                if store.albumCount > 0 {
+                    BigButton(title: "פתח בתמונות כדי למחוק", color: Theme.red, fg: .white) { store.openPhotos() }
+                }
+            }
+            .padding(18).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
+        }
     }
 
     private func quick(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
@@ -247,7 +275,7 @@ struct SwipeView: View {
             HStack {
                 Text(store.queue.isEmpty ? "" : "\(min(store.index + 1, store.queue.count)) מתוך \(store.queue.count)")
                 Spacer()
-                Text("🗑 \(store.deleteCount)")
+                Text("📁 \(store.addedNow)")
             }
             .font(.subheadline).foregroundStyle(Theme.muted)
             ProgressView(value: Double(store.index), total: Double(max(store.queue.count, 1)))
@@ -266,8 +294,8 @@ struct SwipeView: View {
                             DragGesture()
                                 .onChanged { if !flying { drag = $0.translation } }
                                 .onEnded { v in
-                                    if v.translation.width > 110 { fling(.keep) }
-                                    else if v.translation.width < -110 { fling(.delete) }
+                                    if v.translation.width > 110 { fling(.album) }
+                                    else if v.translation.width < -110 { fling(.keep) }
                                     else { withAnimation(.spring()) { drag = .zero } }
                                 }
                         )
@@ -275,27 +303,29 @@ struct SwipeView: View {
                     VStack(spacing: 12) {
                         Text("🎉").font(.system(size: 56))
                         Text(store.queue.isEmpty ? "אין תמונות חדשות למיין" : "עברת על הכל!").font(.title2.bold())
+                        if store.albumCount > 0 {
+                            BigButton(title: "פתח בתמונות כדי למחוק", color: Theme.red, fg: .white) { store.openPhotos() }
+                                .padding(.top, 8)
+                        }
                     }
+                    .padding(.horizontal, 20)
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
             .frame(maxHeight: .infinity)
 
             HStack(spacing: 24) {
-                round("trash.fill", Theme.red, 66) { fling(.delete) }
+                round("xmark", Theme.muted, 66) { fling(.keep) }
                 round("arrow.uturn.backward", Theme.amber, 50) { withAnimation { store.undo() } }
                     .disabled(store.history.isEmpty).opacity(store.history.isEmpty ? 0.35 : 1)
-                round("heart.fill", Theme.green, 66) { fling(.keep) }
+                round("folder.fill.badge.plus", Theme.green, 66) { fling(.album) }
             }
             .environment(\.layoutDirection, .leftToRight)
 
-            GhostButton(title: "סיימתי – לסיכום") { go(.review) }
-            Text("ימינה = נשאר · שמאלה = נמחק").font(.footnote).foregroundStyle(Theme.muted)
+            Text("ימינה = לאלבום \(store.albumTitle) · שמאלה = דלג").font(.footnote).foregroundStyle(Theme.muted)
+                .lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(18)
-        .onChange(of: store.index) { _, _ in
-            if store.current == nil && store.deleteCount > 0 { go(.review) }
-        }
     }
 
     private func round(_ icon: String, _ color: Color, _ size: CGFloat, action: @escaping () -> Void) -> some View {
@@ -312,7 +342,7 @@ struct SwipeView: View {
         flying = true
         let w = UIScreen.main.bounds.width * 1.5
         withAnimation(.easeOut(duration: 0.25)) {
-            drag = CGSize(width: d == .keep ? w : -w, height: 40)
+            drag = CGSize(width: d == .album ? w : -w, height: 40)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             store.decide(d)
@@ -362,8 +392,8 @@ struct Card: View {
             .padding(14)
             .background(Theme.panel)
         }
-        .overlay(alignment: .topLeading) { stamp("נשאר", Theme.green, -12).opacity(Double(max(0, min(1, dx / 100)))) .padding(20) }
-        .overlay(alignment: .topTrailing) { stamp("למחוק", Theme.red, 12).opacity(Double(max(0, min(1, -dx / 100)))).padding(20) }
+        .overlay(alignment: .topLeading) { stamp("לאלבום", Theme.green, -12).opacity(Double(max(0, min(1, dx / 100)))) .padding(20) }
+        .overlay(alignment: .topTrailing) { stamp("דלג", Theme.muted, 12).opacity(Double(max(0, min(1, -dx / 100)))).padding(20) }
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08)))
         .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
@@ -488,80 +518,74 @@ struct VideoLayer: UIViewRepresentable {
     }
 }
 
-// MARK: - Review
+// MARK: - Album picker
 
-struct ReviewView: View {
+struct AlbumPickerView: View {
     @EnvironmentObject var store: PhotoStore
     let go: (RootView.Screen) -> Void
-    @State private var assets: [PHAsset] = []
-    @State private var unmarked = Set<String>()
-    @State private var deleting = false
-
-    private var toDelete: [PHAsset] { assets.filter { !unmarked.contains($0.localIdentifier) } }
-    private let cols = [GridItem(.adaptive(minimum: 100), spacing: 6)]
+    @State private var albums: [PhotoStore.AlbumRow] = []
+    @State private var name = "למחיקה"
+    @FocusState private var typing: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("בטוח שאתה רוצה למחוק?").font(.system(size: 26, weight: .heavy))
-            HStack(spacing: 10) {
-                stat("\(toDelete.count)", "למחיקה")
-                stat("\(assets.count - toDelete.count)", "ביטלת סימון")
+            HStack {
+                Button { go(.start) } label: { Label("בית", systemImage: "chevron.right") }
+                Spacer()
             }
-            Text(assets.isEmpty ? "לא סימנת שום דבר למחיקה." : "לחיצה על תמונה מבטלת את הסימון שלה.")
-                .foregroundStyle(Theme.muted).font(.subheadline)
+            Text("לאיזה אלבום?").font(.system(size: 28, weight: .heavy))
+            Text("כל מה שתחליק ימינה ייכנס לשם.").foregroundStyle(Theme.muted)
 
-            ScrollView {
-                LazyVGrid(columns: cols, spacing: 6) {
-                    ForEach(assets, id: \.localIdentifier) { a in
-                        let off = unmarked.contains(a.localIdentifier)
-                        AssetImage(asset: a, fill: true)
-                            .aspectRatio(1, contentMode: .fit)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(off ? Color.clear : Theme.red, lineWidth: 2))
-                            .overlay(alignment: .topTrailing) {
-                                Image(systemName: off ? "checkmark" : "trash.fill")
-                                    .font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                                    .frame(width: 22, height: 22)
-                                    .background(off ? Theme.green : Theme.red).clipShape(Circle()).padding(4)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("אלבום חדש").font(.headline)
+                HStack(spacing: 10) {
+                    TextField("שם האלבום", text: $name)
+                        .focused($typing)
+                        .padding(12).background(Theme.panel2).clipShape(RoundedRectangle(cornerRadius: 12))
+                    Button {
+                        Task {
+                            await store.createAlbum(named: name)
+                            if store.albumID != nil { go(.start) }
+                        }
+                    } label: {
+                        Text("צור").font(.headline).padding(.horizontal, 18).padding(.vertical, 12)
+                            .background(Theme.green).foregroundStyle(Color(red: 0.02, green: 0.13, blue: 0.06))
+                            .clipShape(Capsule())
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .padding(16).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
+
+            if !albums.isEmpty {
+                Text("או אלבום קיים").font(.headline).padding(.top, 4)
+                ScrollView {
+                    LazyVStack(spacing: 8) {
+                        ForEach(albums) { row in
+                            let c = row.album
+                            let on = c.localIdentifier == store.albumID
+                            Button {
+                                store.chooseAlbum(c)
+                                go(.start)
+                            } label: {
+                                HStack {
+                                    Text(c.localizedTitle ?? "ללא שם").foregroundStyle(.white).lineLimit(1)
+                                    Spacer()
+                                    Text("\(row.count)").foregroundStyle(Theme.muted)
+                                    if on { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green) }
+                                }
+                                .padding(16).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 16))
+                                .overlay(RoundedRectangle(cornerRadius: 16).stroke(on ? Theme.green : Color.clear, lineWidth: 2))
                             }
-                            .opacity(off ? 0.45 : 1)
-                            .onTapGesture {
-                                if off { unmarked.remove(a.localIdentifier) } else { unmarked.insert(a.localIdentifier) }
-                            }
+                        }
                     }
                 }
-            }
-
-            BigButton(title: deleting ? "מוחק…" : "כן, מחק \(toDelete.count)", color: Theme.red, fg: .white) {
-                Task {
-                    deleting = true
-                    // photos the user unmarked here are kept
-                    for id in unmarked { store.decisions[id] = .keep }
-                    await store.deleteMarked(toDelete)
-                    deleting = false
-                    if store.currentMonth != nil { await store.scanMonths(); go(.months) } else { go(.start) }
-                }
-            }
-            .disabled(toDelete.isEmpty || deleting)
-            .opacity(toDelete.isEmpty ? 0.4 : 1)
-            Text("האייפון ישאל שוב לפני המחיקה. התמונות יעברו ל\"נמחקו לאחרונה\" ל-30 יום.")
-                .font(.footnote).foregroundStyle(Theme.muted)
-            HStack(spacing: 10) {
-                if store.current != nil { GhostButton(title: "חזרה להחלקה") { go(.swipe) } }
-                GhostButton(title: "מסך הבית") { go(.start) }
+            } else {
+                Spacer()
             }
         }
         .padding(18)
-        .onAppear { assets = store.markedAssets() }
-    }
-
-    private func stat(_ n: String, _ l: String) -> some View {
-        VStack(spacing: 2) {
-            Text(n).font(.system(size: 22, weight: .bold))
-            Text(l).font(.caption).foregroundStyle(Theme.muted)
-        }
-        .frame(maxWidth: .infinity).padding(12)
-        .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 16))
+        .onAppear { albums = store.userAlbums() }
     }
 }
 
@@ -577,9 +601,7 @@ struct MonthsView: View {
             HStack {
                 Button { go(.start) } label: { Label("בית", systemImage: "chevron.right") }
                 Spacer()
-                if store.deleteCount > 0 {
-                    Button("🗑 \(store.deleteCount) – למחיקה") { go(.review) }.foregroundStyle(Theme.red)
-                }
+                Text("📁 \(store.albumTitle) · \(store.albumCount)").font(.subheadline).foregroundStyle(Theme.muted)
             }
             Text("בחר שנה וחודש").font(.system(size: 28, weight: .heavy))
             ScrollView {
@@ -658,7 +680,7 @@ struct DupsView: View {
                 }.frame(maxWidth: .infinity)
                 Spacer()
             } else {
-                Text("\(store.dupGroups.count) קבוצות · \(marked.count) למחיקה")
+                Text("\(store.dupGroups.count) קבוצות · \(marked.count) לאלבום")
                     .font(.subheadline).foregroundStyle(Theme.muted)
                 ScrollView {
                     LazyVStack(spacing: 12) {
@@ -667,9 +689,11 @@ struct DupsView: View {
                         }
                     }
                 }
-                BigButton(title: "הבא – לסיכום ולמחיקה (\(marked.count))", color: Theme.red, fg: .white) {
-                    store.applyDuplicates(delete: marked)
-                    go(.review)
+                BigButton(title: "הכנס \(marked.count) לאלבום \(store.albumTitle)") {
+                    Task {
+                        await store.applyDuplicates(album: marked)
+                        if store.dupGroups.isEmpty { go(.start) }
+                    }
                 }
                 .disabled(marked.isEmpty).opacity(marked.isEmpty ? 0.4 : 1)
             }
@@ -678,7 +702,7 @@ struct DupsView: View {
         .onAppear {
             guard !ready else { return }
             ready = true
-            // best photo (first) stays, the rest start marked for delete
+            // best photo (first) stays out, the rest start marked for the album
             marked = Set(store.dupGroups.flatMap { $0.dropFirst().map(\.localIdentifier) })
         }
     }
