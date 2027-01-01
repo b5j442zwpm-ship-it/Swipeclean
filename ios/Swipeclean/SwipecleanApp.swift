@@ -25,7 +25,11 @@ enum Theme {
     static let amber = Color(red: 1.0, green: 0.71, blue: 0.28)
 }
 
-enum Decision: String { case keep = "k", delete = "d" }
+/// keep = stays, delete = marked for the delete list, skip = "not sure", shown again at the end of the next round.
+enum Decision: String { case keep = "k", delete = "d", skip = "s" }
+
+/// Not decided yet, or skipped earlier (skipped ones come back last).
+func isOpen(_ d: Decision?) -> Bool { d == nil || d == .skip }
 
 enum SortOrder: String, CaseIterable, Identifiable {
     case oldest, newest, random
@@ -41,16 +45,52 @@ enum SortOrder: String, CaseIterable, Identifiable {
 
 /// What the swipe queue is made of.
 enum Mode: String {
-    case all, month, shots, bigVideos, dups
+    case all, month, shots, bigVideos, dups, yesterday, recent, favorites, live, onThisDay, album
     var title: String {
         switch self {
         case .all: return "כל הגלריה"
         case .month: return "חודש"
-        case .shots: return "📱 צילומי מסך"
-        case .bigVideos: return "🎬 סרטונים כבדים"
-        case .dups: return "👯 כפילויות"
+        case .shots: return "צילומי מסך"
+        case .bigVideos: return "סרטונים כבדים"
+        case .dups: return "כפילויות"
+        case .yesterday: return "אתמול"
+        case .recent: return "30 הימים האחרונים"
+        case .favorites: return "מועדפים"
+        case .live: return "תמונות Live"
+        case .onThisDay: return "ביום הזה"
+        case .album: return "אלבום"
         }
     }
+    var icon: String {
+        switch self {
+        case .all: return "square.stack.3d.up.fill"
+        case .month: return "calendar"
+        case .shots: return "iphone"
+        case .bigVideos: return "film.stack"
+        case .dups: return "square.on.square"
+        case .yesterday: return "sun.haze.fill"
+        case .recent: return "clock.fill"
+        case .favorites: return "heart.fill"
+        case .live: return "livephoto"
+        case .onThisDay: return "sparkles"
+        case .album: return "rectangle.stack.fill"
+        }
+    }
+}
+
+/// Where the user stopped, so the home screen can offer "continue".
+struct LastSession {
+    var mode: Mode
+    var year = 0, month = 0
+    var album: String?
+    var albumTitle = ""
+}
+
+struct AlbumInfo: Identifiable {
+    let id: String
+    let title: String
+    let count: Int
+    let cover: PHAsset?
 }
 
 /// Tiny fingerprint of a photo, used to find duplicates.
@@ -97,6 +137,17 @@ final class PhotoStore: ObservableObject {
     /// duplicate groups, best photo first in each group
     @Published var dupGroups: [[PHAsset]] = []
 
+    // home screen
+    @Published var onThisDay: [PHAsset] = []
+    @Published var monthCovers: [MonthKey: PHAsset] = [:]
+    @Published var albumID: String?
+    @Published var albumTitle = ""
+    @Published var storageTotal: Int64 = 0
+    @Published var storageFree: Int64 = 0
+    @Published var markedBytes: Int64 = 0
+    @Published var last: LastSession? = PhotoStore.loadLast()
+    @Published var scanned = false
+
     private let defaultsKey = "swc_decisions"
     static let imageManager = PHCachingImageManager()
 
@@ -120,6 +171,65 @@ final class PhotoStore: ObservableObject {
             decisions = saved.compactMapValues { Decision(rawValue: $0) }
         }
         Self.imageManager.allowsCachingHighQualityImages = true
+        refreshStorage()
+    }
+
+    // MARK: Storage & resume
+
+    func refreshStorage() {
+        let u = URL(fileURLWithPath: NSHomeDirectory())
+        if let v = try? u.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]) {
+            storageTotal = Int64(v.volumeTotalCapacity ?? 0)
+            storageFree = v.volumeAvailableCapacityForImportantUsage ?? 0
+        }
+    }
+
+    var modeTitle: String {
+        if mode == .album { return albumTitle }
+        if mode == .month, let m = currentMonth { return "\(m.title) \(String(m.year))" }
+        return mode.title
+    }
+
+    private static func loadLast() -> LastSession? {
+        guard let d = UserDefaults.standard.dictionary(forKey: "swc_last"),
+              let m = Mode(rawValue: d["m"] as? String ?? "") else { return nil }
+        return LastSession(mode: m, year: d["y"] as? Int ?? 0, month: d["mo"] as? Int ?? 0,
+                           album: d["al"] as? String, albumTitle: d["at"] as? String ?? "")
+    }
+
+    private func remember(_ l: LastSession) {
+        last = l
+        var d: [String: Any] = ["m": l.mode.rawValue, "y": l.year, "mo": l.month, "at": l.albumTitle]
+        if let a = l.album { d["al"] = a }
+        UserDefaults.standard.set(d, forKey: "swc_last")
+    }
+
+    var lastTitle: String {
+        guard let l = last else { return "" }
+        switch l.mode {
+        case .month: return "\(MonthKey(year: l.year, month: l.month).title) \(String(l.year))"
+        case .album: return l.albumTitle
+        default: return l.mode.title
+        }
+    }
+
+    /// Pending count for the resume card when it is known cheaply (months).
+    var lastPending: Int? {
+        guard let l = last, l.mode == .month else { return nil }
+        return months[MonthKey(year: l.year, month: l.month)]?.pending
+    }
+
+    /// Reopens the last session. Returns the mode that was started.
+    func resume() async -> Mode? {
+        guard let l = last else { return nil }
+        switch l.mode {
+        case .month: await loadMonth(MonthKey(year: l.year, month: l.month))
+        case .album:
+            guard let id = l.album else { return nil }
+            await startAlbum(id: id, title: l.albumTitle)
+        default: await start(l.mode)
+        }
+        return l.mode
     }
 
     func requestAccess() async {
@@ -151,23 +261,41 @@ final class PhotoStore: ObservableObject {
     }
 
     /// Counts photos per year/month (and how many are still unsorted), off the main thread.
-    func scanMonths() async {
-        busy = "סופר תמונות…"; progress = 0
+    func scanMonths(silent: Bool = false) async {
+        if !silent { busy = "סופר תמונות…"; progress = 0 }
         let decided = decisions, vids = includeVideos
-        let m = await Task.detached(priority: .userInitiated) { () -> [MonthKey: MonthInfo] in
+        let (m, covers, otd) = await Task.detached(priority: .userInitiated) { () -> ([MonthKey: MonthInfo], [MonthKey: PHAsset], [PHAsset]) in
             let cal = Calendar.current
+            let now = cal.dateComponents([.year, .month, .day], from: Date())
             var m: [MonthKey: MonthInfo] = [:]
+            var anyCover: [MonthKey: PHAsset] = [:], openCover: [MonthKey: PHAsset] = [:]
+            var otd: [PHAsset] = []
             PHAsset.fetchAssets(with: Self.baseOptions(ascending: true, videos: vids)).enumerateObjects { a, _, _ in
                 guard let d = a.creationDate else { return }
-                let c = cal.dateComponents([.year, .month], from: d)
+                let c = cal.dateComponents([.year, .month, .day], from: d)
                 let k = MonthKey(year: c.year ?? 0, month: c.month ?? 1)
                 m[k, default: MonthInfo()].total += 1
-                if decided[a.localIdentifier] == nil { m[k, default: MonthInfo()].pending += 1 }
+                if anyCover[k] == nil { anyCover[k] = a }
+                if isOpen(decided[a.localIdentifier]) {
+                    m[k, default: MonthInfo()].pending += 1
+                    if openCover[k] == nil { openCover[k] = a }
+                    if c.month == now.month && c.day == now.day && (c.year ?? 0) < (now.year ?? 0) { otd.append(a) }
+                }
             }
-            return m
+            return (m, anyCover.merging(openCover) { _, open in open }, otd)
         }.value
         months = m
-        busy = nil
+        monthCovers = covers
+        onThisDay = otd.reversed()
+        scanned = true
+        if !silent { busy = nil }
+    }
+
+    /// The month after the current one that still has unsorted photos (or the first earlier one).
+    var nextMonth: MonthKey? {
+        guard let cur = currentMonth else { return nil }
+        let open = months.filter { $0.value.pending > 0 && $0.key != cur }.map(\.key).sorted()
+        return open.first { $0 > cur } ?? open.last { $0 < cur }
     }
 
     var years: [Int] { Array(Set(months.keys.map(\.year))).sorted(by: >) }
@@ -183,6 +311,7 @@ final class PhotoStore: ObservableObject {
         opts.predicate = NSCompoundPredicate(andPredicateWithSubpredicates: preds)
         currentMonth = k
         mode = .month
+        remember(LastSession(mode: .month, year: k.year, month: k.month))
         await fill { PHAsset.fetchAssets(with: opts) }
     }
 
@@ -193,10 +322,32 @@ final class PhotoStore: ObservableObject {
         mode = m
         currentMonth = nil
         pruneDecisions()
+        if m != .month && m != .album { remember(LastSession(mode: m)) }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
         switch m {
-        case .all, .month:
+        case .all, .month, .album:
             let opts = Self.baseOptions(ascending: order != .newest, videos: includeVideos)
             await fill { PHAsset.fetchAssets(with: opts) }
+        case .yesterday:
+            let from = cal.date(byAdding: .day, value: -1, to: today)!
+            await fillFiltered(NSPredicate(format: "creationDate >= %@ AND creationDate < %@", from as NSDate, today as NSDate))
+        case .recent:
+            let from = cal.date(byAdding: .day, value: -30, to: today)!
+            await fillFiltered(NSPredicate(format: "creationDate >= %@", from as NSDate))
+        case .favorites:
+            await fillFiltered(NSPredicate(format: "favorite == YES"))
+        case .live:
+            await fillFiltered(NSPredicate(format: "(mediaSubtypes & %d) != 0", PHAssetMediaSubtype.photoLive.rawValue))
+        case .onThisDay:
+            if !scanned { await scanMonths(silent: true) }
+            let ids = onThisDay.map(\.localIdentifier)
+            let asc = order != .newest
+            await fill {
+                let o = PHFetchOptions()
+                o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: asc)]
+                return PHAsset.fetchAssets(withLocalIdentifiers: ids, options: o)
+            }
         case .shots:
             let asc = order != .newest
             await fill {
@@ -215,16 +366,47 @@ final class PhotoStore: ObservableObject {
         }
     }
 
+    /// Whole library (with the videos setting) narrowed by one more condition.
+    private func fillFiltered(_ p: NSPredicate) async {
+        let opts = Self.baseOptions(ascending: order != .newest, videos: includeVideos)
+        opts.predicate = opts.predicate.map { NSCompoundPredicate(andPredicateWithSubpredicates: [$0, p]) } ?? p
+        await fill { PHAsset.fetchAssets(with: opts) }
+    }
+
+    func loadAlbums() async -> [AlbumInfo] {
+        await Task.detached(priority: .userInitiated) { () -> [AlbumInfo] in
+            var out: [AlbumInfo] = []
+            PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil).enumerateObjects { c, _, _ in
+                let r = PHAsset.fetchAssets(in: c, options: nil)
+                guard r.count > 0 else { return }
+                out.append(AlbumInfo(id: c.localIdentifier, title: c.localizedTitle ?? "אלבום", count: r.count, cover: r.lastObject))
+            }
+            return out.sorted { $0.count > $1.count }
+        }.value
+    }
+
+    func startAlbum(id: String, title: String) async {
+        guard let c = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject else { return }
+        mode = .album
+        currentMonth = nil
+        albumID = id
+        albumTitle = title
+        remember(LastSession(mode: .album, album: id, albumTitle: title))
+        let opts = Self.baseOptions(ascending: order != .newest, videos: includeVideos)
+        await fill { PHAsset.fetchAssets(in: c, options: opts) }
+    }
+
     private func fill(_ fetch: @escaping () -> PHFetchResult<PHAsset>) async {
         busy = "טוען…"; progress = 0
         let decided = decisions, shuffle = order == .random
         let list = await Task.detached(priority: .userInitiated) { () -> [PHAsset] in
-            var pending: [PHAsset] = []
+            var pending: [PHAsset] = [], later: [PHAsset] = []
             fetch().enumerateObjects { a, _, _ in
-                if decided[a.localIdentifier] == nil { pending.append(a) }
+                let d = decided[a.localIdentifier]
+                if d == nil { pending.append(a) } else if d == .skip { later.append(a) }
             }
             if shuffle { pending.shuffle() }
-            return pending
+            return pending + later
         }.value
         setQueue(list)
         busy = nil
@@ -251,7 +433,7 @@ final class PhotoStore: ObservableObject {
         let vids = await Task.detached(priority: .userInitiated) { () -> [PHAsset] in
             var out: [PHAsset] = []
             PHAsset.fetchAssets(with: .video, options: nil).enumerateObjects { a, _, _ in
-                if decided[a.localIdentifier] == nil { out.append(a) }
+                if isOpen(decided[a.localIdentifier]) { out.append(a) }
             }
             return out
         }.value
@@ -363,7 +545,7 @@ final class PhotoStore: ObservableObject {
 
         let sigs = cache
         let groups = await Task.detached(priority: .userInitiated) { () -> [[PHAsset]] in
-            let items = assets.filter { sigs[$0.localIdentifier] != nil && decided[$0.localIdentifier] == nil }
+            let items = assets.filter { sigs[$0.localIdentifier] != nil && isOpen(decided[$0.localIdentifier]) }
             let n = items.count
             var parent = Array(0..<n)
             func find(_ i: Int) -> Int { var i = i; while parent[i] != i { parent[i] = parent[parent[i]]; i = parent[i] }; return i }
@@ -411,6 +593,34 @@ final class PhotoStore: ObservableObject {
     var current: PHAsset? { index < queue.count ? queue[index] : nil }
     var next: PHAsset? { index + 1 < queue.count ? queue[index + 1] : nil }
     var deleteCount: Int { decisions.values.filter { $0 == .delete }.count }
+
+    /// What happened in this round of swiping.
+    var session: (keep: Int, del: Int, skip: Int) {
+        var k = 0, d = 0, s = 0
+        for id in history {
+            switch decisions[id] {
+            case .keep?: k += 1
+            case .delete?: d += 1
+            case .skip?: s += 1
+            case nil: break
+            }
+        }
+        return (k, d, s)
+    }
+
+    /// Size of everything on the delete list (for the storage bar and summary).
+    func computeMarkedBytes() async {
+        let assets = markedAssets(), known = sizes
+        markedBytes = await Task.detached(priority: .utility) { () -> Int64 in
+            assets.reduce(0) { $0 + (known[$1.localIdentifier] ?? Self.fileSize($1)) }
+        }.value
+    }
+
+    /// Flip one decision from the review / marked list.
+    func set(_ id: String, _ d: Decision?) {
+        decisions[id] = d
+        save()
+    }
 
     /// Prepares the next few cards so they show instantly.
     private func preheat() {
@@ -487,8 +697,11 @@ final class PhotoStore: ObservableObject {
             var parts: [String] = []
             if p > 0 { parts.append("\(p) תמונות") }
             if v > 0 { parts.append("\(v) סרטונים") }
-            lastResult = "נמחקו " + parts.joined(separator: " ו-") + (bytes > 0 ? " · פונו \(formatBytes(bytes))" : "") + " ✨"
+            lastResult = "נמחקו " + parts.joined(separator: " ו-") + (bytes > 0 ? " · פונו \(formatBytes(bytes))" : "")
             save()
+            markedBytes = 0
+            refreshStorage()
+            await scanMonths(silent: true)
         } catch {
             lastResult = "המחיקה בוטלה או נכשלה"
         }
@@ -497,7 +710,9 @@ final class PhotoStore: ObservableObject {
     func resetAll() {
         decisions = [:]
         dupGroups = []
+        markedBytes = 0
         save()
+        Task { await scanMonths(silent: true) }
     }
 
     func save() {

@@ -1,13 +1,14 @@
 import SwiftUI
 import Photos
 import AVFoundation
+import PhotosUI
 
 // MARK: - Root
 
 struct RootView: View {
     @EnvironmentObject var store: PhotoStore
     @State private var screen: Screen = .start
-    enum Screen { case start, swipe, review, months, dups }
+    enum Screen { case start, swipe, review, months, dups, done, albums }
 
     var body: some View {
         ZStack {
@@ -15,11 +16,13 @@ struct RootView: View {
             switch store.auth {
             case .authorized:
                 switch screen {
-                case .start: StartView(go: { screen = $0 })
+                case .start: HomeView(go: { screen = $0 })
                 case .swipe: SwipeView(go: { screen = $0 })
                 case .review: ReviewView(go: { screen = $0 })
                 case .months: MonthsView(go: { screen = $0 })
                 case .dups: DupsView(go: { screen = $0 })
+                case .done: DoneView(go: { screen = $0 })
+                case .albums: AlbumsView(go: { screen = $0 })
                 }
             case .limited:
                 LimitedView()
@@ -145,84 +148,6 @@ struct DeniedView: View {
     }
 }
 
-// MARK: - Start
-
-struct StartView: View {
-    @EnvironmentObject var store: PhotoStore
-    let go: (RootView.Screen) -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack { Header(); Spacer() }
-                Text("ניקוי הגלריה").font(.system(size: 30, weight: .heavy))
-
-                if store.totalPhotos + store.totalVideos > 0 {
-                    HStack(spacing: 10) {
-                        stat("📷 \(store.totalPhotos)", "תמונות נמחקו")
-                        stat("🎬 \(store.totalVideos)", "סרטונים נמחקו")
-                        if store.totalBytes > 0 { stat(formatBytes(store.totalBytes), "פונו") }
-                    }
-                }
-                if let msg = store.lastResult {
-                    Text(msg).foregroundStyle(Theme.green).font(.subheadline)
-                }
-                if store.deleteCount > 0 {
-                    BigButton(title: "🗑 \(store.deleteCount) מסומנים – לסיכום ולמחיקה", color: Theme.red, fg: .white) { go(.review) }
-                }
-
-                BigButton(title: "כל הגלריה ברצף") { run(.all, then: .swipe) }
-                GhostButton(title: "לפי שנים וחודשים") {
-                    Task { await store.scanMonths(); go(.months) }
-                }
-                HStack(spacing: 10) {
-                    quick("📱", "צילומי מסך") { run(.shots, then: .swipe) }
-                    quick("🎬", "סרטונים כבדים") { run(.bigVideos, then: .swipe) }
-                    quick("👯", "כפילויות") { run(.dups, then: .dups) }
-                }
-
-                VStack(alignment: .leading, spacing: 14) {
-                    Toggle("לכלול גם סרטונים", isOn: $store.includeVideos)
-                    Picker("סדר", selection: $store.order) {
-                        ForEach(SortOrder.allCases) { Text($0.label).tag($0) }
-                    }.pickerStyle(.segmented)
-                }
-                .padding(18).background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 20))
-
-                Button("אפס החלקות") { store.resetAll() }
-                    .font(.footnote).foregroundStyle(Theme.muted).frame(maxWidth: .infinity)
-            }
-            .padding(22)
-        }
-    }
-
-    private func run(_ m: Mode, then s: RootView.Screen) {
-        store.lastResult = nil
-        Task { await store.start(m); go(s) }
-    }
-
-    private func quick(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Text(icon).font(.system(size: 30))
-                Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-            .frame(maxWidth: .infinity).padding(.vertical, 16)
-            .background(Theme.panel2).clipShape(RoundedRectangle(cornerRadius: 18))
-        }
-    }
-
-    private func stat(_ n: String, _ l: String) -> some View {
-        VStack(spacing: 2) {
-            Text(n).font(.system(size: 19, weight: .bold)).lineLimit(1).minimumScaleFactor(0.6)
-            Text(l).font(.caption).foregroundStyle(Theme.muted)
-        }
-        .frame(maxWidth: .infinity).padding(12)
-        .background(Theme.panel).clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-}
-
 // MARK: - Swipe
 
 struct SwipeView: View {
@@ -230,24 +155,35 @@ struct SwipeView: View {
     let go: (RootView.Screen) -> Void
     @State private var drag: CGSize = .zero
     @State private var flying = false
+    @State private var zoom: ZoomItem?
 
     var body: some View {
         VStack(spacing: 14) {
             HStack {
-                if let m = store.currentMonth {
+                if store.currentMonth != nil {
                     Button { Task { await store.scanMonths(); go(.months) } } label: { Label("חודשים", systemImage: "chevron.right") }
-                    Spacer()
-                    Text("\(m.title) \(String(m.year))").font(.headline)
                 } else {
                     Button { go(.start) } label: { Label("בית", systemImage: "chevron.right") }
-                    Spacer()
-                    Text(store.mode.title).font(.headline)
+                }
+                Spacer()
+                Text(store.modeTitle).font(.headline)
+                Spacer()
+                // tap to see / change what is marked so far
+                Button { go(.review) } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "trash.fill")
+                        Text("\(store.deleteCount)").monospacedDigit()
+                    }
+                    .font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(store.deleteCount > 0 ? Theme.red : Theme.panel2).clipShape(Capsule())
                 }
             }
             HStack {
                 Text(store.queue.isEmpty ? "" : "\(min(store.index + 1, store.queue.count)) מתוך \(store.queue.count)")
                 Spacer()
-                Text("🗑 \(store.deleteCount)")
+                let s = store.session
+                Text("נשארו \(s.keep) · למחיקה \(s.del)" + (s.skip > 0 ? " · דילגת \(s.skip)" : ""))
             }
             .font(.subheadline).foregroundStyle(Theme.muted)
             ProgressView(value: Double(store.index), total: Double(max(store.queue.count, 1)))
@@ -258,44 +194,49 @@ struct SwipeView: View {
                         .id(next.localIdentifier + "-under")
                 }
                 if let cur = store.current {
-                    Card(asset: cur, dx: drag.width, size: store.sizes[cur.localIdentifier], playing: true)
+                    Card(asset: cur, dx: drag.width, dy: drag.height, size: store.sizes[cur.localIdentifier], playing: true)
                         .id(cur.localIdentifier)
-                        .offset(x: drag.width, y: drag.height * 0.3)
+                        .offset(x: drag.width, y: drag.height < 0 ? drag.height : drag.height * 0.3)
                         .rotationEffect(.degrees(Double(drag.width) / 18))
+                        .onTapGesture { if cur.mediaType == .image { zoom = ZoomItem(asset: cur) } }
                         .gesture(
                             DragGesture()
                                 .onChanged { if !flying { drag = $0.translation } }
                                 .onEnded { v in
-                                    if v.translation.width > 110 { fling(.keep) }
-                                    else if v.translation.width < -110 { fling(.delete) }
+                                    let w = v.translation.width, h = v.translation.height
+                                    if w > 110 { fling(.keep) }
+                                    else if w < -110 { fling(.delete) }
+                                    else if h < -130 { fling(.skip) }
                                     else { withAnimation(.spring()) { drag = .zero } }
                                 }
                         )
                 } else {
                     VStack(spacing: 12) {
-                        Text("🎉").font(.system(size: 56))
-                        Text(store.queue.isEmpty ? "אין תמונות חדשות למיין" : "עברת על הכל!").font(.title2.bold())
+                        Image(systemName: "checkmark.seal.fill").font(.system(size: 56)).foregroundStyle(Theme.green)
+                        Text(store.queue.isEmpty ? "אין כאן מה למיין" : "עברת על הכל!").font(.title2.bold())
                     }
                 }
             }
             .environment(\.layoutDirection, .leftToRight)
             .frame(maxHeight: .infinity)
 
-            HStack(spacing: 24) {
+            HStack(spacing: 20) {
                 round("trash.fill", Theme.red, 66) { fling(.delete) }
-                round("arrow.uturn.backward", Theme.amber, 50) { withAnimation { store.undo() } }
+                round("arrow.uturn.backward", Theme.amber, 48) { withAnimation { store.undo() } }
                     .disabled(store.history.isEmpty).opacity(store.history.isEmpty ? 0.35 : 1)
-                round("heart.fill", Theme.green, 66) { fling(.keep) }
+                round("questionmark", Theme.muted, 48) { fling(.skip) }
+                round("checkmark", Theme.green, 66) { fling(.keep) }
             }
             .environment(\.layoutDirection, .leftToRight)
 
-            GhostButton(title: "סיימתי – לסיכום") { go(.review) }
-            Text("ימינה = נשאר · שמאלה = נמחק").font(.footnote).foregroundStyle(Theme.muted)
+            GhostButton(title: "סיימתי – לסיכום") { go(.done) }
         }
         .padding(18)
         .onChange(of: store.index) { _, _ in
-            if store.current == nil && store.deleteCount > 0 { go(.review) }
+            if store.current == nil && !store.history.isEmpty { go(.done) }
         }
+        .fullScreenCover(item: $zoom) { z in ZoomView(asset: z.asset) }
+        .sensoryFeedback(.impact(weight: .light), trigger: store.index)
     }
 
     private func round(_ icon: String, _ color: Color, _ size: CGFloat, action: @escaping () -> Void) -> some View {
@@ -312,7 +253,11 @@ struct SwipeView: View {
         flying = true
         let w = UIScreen.main.bounds.width * 1.5
         withAnimation(.easeOut(duration: 0.25)) {
-            drag = CGSize(width: d == .keep ? w : -w, height: 40)
+            switch d {
+            case .keep: drag = CGSize(width: w, height: 40)
+            case .delete: drag = CGSize(width: -w, height: 40)
+            case .skip: drag = CGSize(width: 0, height: -UIScreen.main.bounds.height)
+            }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             store.decide(d)
@@ -326,8 +271,10 @@ struct Card: View {
     @EnvironmentObject var store: PhotoStore
     let asset: PHAsset
     var dx: CGFloat = 0
+    var dy: CGFloat = 0
     var size: Int64? = nil
     var playing = false
+    @State private var live = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -335,6 +282,10 @@ struct Card: View {
                 AssetImage(asset: asset, fill: false, target: PhotoStore.cardTarget)
                 if playing && asset.mediaType == .video {
                     VideoLayer(asset: asset, muted: !store.videoSound)
+                        .allowsHitTesting(false)
+                }
+                if playing && live {
+                    LivePhotoLayer(asset: asset, done: { live = false })
                         .allowsHitTesting(false)
                 }
             }
@@ -346,6 +297,14 @@ struct Card: View {
                         Image(systemName: store.videoSound ? "speaker.wave.2.fill" : "speaker.slash.fill")
                             .font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
                             .frame(width: 40, height: 40).background(Color.black.opacity(0.55)).clipShape(Circle())
+                    }.padding(12)
+                }
+                if playing && asset.mediaSubtypes.contains(.photoLive) {
+                    Button { live = true } label: {
+                        Label("LIVE", systemImage: "livephoto.play")
+                            .font(.system(size: 13, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .background(Color.black.opacity(0.55)).clipShape(Capsule())
                     }.padding(12)
                 }
             }
@@ -364,6 +323,7 @@ struct Card: View {
         }
         .overlay(alignment: .topLeading) { stamp("נשאר", Theme.green, -12).opacity(Double(max(0, min(1, dx / 100)))) .padding(20) }
         .overlay(alignment: .topTrailing) { stamp("למחוק", Theme.red, 12).opacity(Double(max(0, min(1, -dx / 100)))).padding(20) }
+        .overlay(alignment: .bottom) { stamp("לא בטוח", Theme.amber, 0).opacity(abs(dx) < 60 ? Double(max(0, min(1, -dy / 110))) : 0).padding(.bottom, 90) }
         .clipShape(RoundedRectangle(cornerRadius: 24))
         .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.08)))
         .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
@@ -539,7 +499,7 @@ struct ReviewView: View {
                     for id in unmarked { store.decisions[id] = .keep }
                     await store.deleteMarked(toDelete)
                     deleting = false
-                    if store.currentMonth != nil { await store.scanMonths(); go(.months) } else { go(.start) }
+                    go(store.currentMonth != nil ? .done : .start)
                 }
             }
             .disabled(toDelete.isEmpty || deleting)
@@ -548,7 +508,10 @@ struct ReviewView: View {
                 .font(.footnote).foregroundStyle(Theme.muted)
             HStack(spacing: 10) {
                 if store.current != nil { GhostButton(title: "חזרה להחלקה") { go(.swipe) } }
-                GhostButton(title: "מסך הבית") { go(.start) }
+                GhostButton(title: "מסך הבית") {
+                    for id in unmarked { store.set(id, .keep) }
+                    go(.start)
+                }
             }
         }
         .padding(18)
@@ -617,13 +580,7 @@ struct MonthsView: View {
                         Button {
                             Task { await store.loadMonth(k); go(.swipe) }
                         } label: {
-                            VStack(spacing: 4) {
-                                Text(k.title).font(.headline).foregroundStyle(.white)
-                                Text(info.pending == 0 ? "✓" : "\(info.pending) / \(info.total)")
-                                    .font(.caption).foregroundStyle(info.pending == 0 ? Theme.green : Theme.muted)
-                            }
-                            .frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Theme.panel2).clipShape(RoundedRectangle(cornerRadius: 14))
+                            MonthTile(key: k, info: info, cover: store.monthCovers[k])
                         }
                         .disabled(info.pending == 0)
                     }
