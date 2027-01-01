@@ -418,13 +418,15 @@ struct ZoomView: View {
             o.isNetworkAccessAllowed = true
             let b = UIScreen.main.bounds, sc = UIScreen.main.scale
             let t = CGSize(width: b.width * sc * 2.5, height: b.height * sc * 2.5)
-            for await img in AsyncStream<UIImage>({ cont in
+            let asset = self.asset
+            let stream = AsyncStream(UIImage.self) { cont in
                 let id = PhotoStore.imageManager.requestImage(for: asset, targetSize: t, contentMode: .aspectFit, options: o) { img, info in
                     if let img { cont.yield(img) }
                     if !((info?[PHImageResultIsDegradedKey] as? Bool) ?? false) { cont.finish() }
                 }
                 cont.onTermination = { _ in PhotoStore.imageManager.cancelImageRequest(id) }
-            }) { image = img }
+            }
+            for await img in stream { image = img }
         }
     }
 }
